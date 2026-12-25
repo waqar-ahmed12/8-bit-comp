@@ -317,7 +317,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-lamp { fill: #6a5a5a; stroke: #333; stroke-width: 0.06; } .b-lampletter { font-size: 0.55px; fill: #fff; text-anchor: middle; font-weight: 700; }
 .b-key { fill: #8b9399; stroke: #444; stroke-width: 0.06; cursor: pointer; } .b-key.on { fill: #2fae5a; } .b-keytext { font-size: 0.6px; fill: #fff; text-anchor: middle; }
 .b-knob { fill: #444; stroke: #222; stroke-width: 0.06; } .b-knobline { stroke: #fff; stroke-width: 0.12; stroke-linecap: round; }
-.b-screen { font: 700 1.3px var(--mono); fill: #ff5a3c; text-anchor: middle; }
+.b-screen { font-family: var(--mono); font-weight: 700; font-size: 1.3px; fill: #ff5a3c; text-anchor: middle; }
 .k-supply .b-case { fill: #3a4045; } .k-supply .b-postname { fill: #ddd; }
 .b-switch { fill: #2f3437; } .b-slider { fill: #e7e2d4; cursor: pointer; } .b-cap-key { fill: #222; stroke: #555; stroke-width: 0.1; cursor: pointer; } .b-cap-key.down { fill: #555; transform: scale(0.92); transform-origin: 1px -1.5px; transform-box: view-box; }
 .b-label { font-size: 0.9px; fill: light-dark(#222, #eee); }

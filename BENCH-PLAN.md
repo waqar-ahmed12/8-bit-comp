@@ -19,48 +19,48 @@ Order given by the user: (1) simulation and tests, (2) the bench with guided bui
 ## Progress
 
 - [x] 1. Simulation, chips 74LS00 02 04 08 32 86, LED, resistor, switch, button, 5 V supply, tests
-- [ ] 2. Bench: parts, wires, editing, damage, probe, meter, explanations, saving, guided builds 1 to 3
-- [ ] 2b. Probe, parts 1 and 2 (circuits and readings done; workshop on the bench open)
-- [ ] STOP: the user tries both
+- [x] 2. Bench: parts, wires, editing, damage, probe, meter, explanations, saving, guided builds 1 to 3 (branch duet-work, `src/bench-ui.js`)
+- [x] 2b. Probe, parts 1 and 2: circuits, readings, and the workshop on the bench
+- [ ] STOP: the user tries both  <- we are here
 - [ ] 3. Everything else, after approval
 
 ## What was asked for: the bench
 
 Parts, unlimited
-- [ ] Endless bench, zoom and pan, as many parts as the computer can carry, a gentle warning when it gets slow
-- [ ] Breadboards that can be joined. Clicking a hole highlights every hole connected to it. (Simulation done)
-- [ ] A searchable drawer. Step 3 adds the rest: 74LS 10 11 14 20 21 27 30 47 74 76 85 107 112 138 139 148 151 153 157 161 163 164 165 173 181 189 191 193 244 245 273 283 373 374 377; EEPROM 28C16 and 28C256 with an editor, RAM 62256; 555, batteries, transistors, LED bars, 7-segment and 16x2 LCD displays, DIP switches, buzzer
+- [x] Endless bench, zoom and pan, as many parts as the computer can carry, a gentle warning when it gets slow
+- [x] Breadboards that can be joined. Clicking a hole highlights every hole connected to it
+- [x] A searchable drawer (the chips of step 1). Step 3 adds the rest: 74LS 10 11 14 20 21 27 30 47 74 76 85 107 112 138 139 148 151 153 157 161 163 164 165 173 181 189 191 193 244 245 273 283 373 374 377; EEPROM 28C16 and 28C256 with an editor, RAM 62256; 555, batteries, transistors, LED bars, 7-segment and 16x2 LCD displays, DIP switches, buzzer
 - [ ] (step 3) Make my own chip: select a circuit, name it, choose its pins, use it like a chip, also inside other chips. (Parts with a circuit inside are simulated already)
 - [x] Adding a chip needs only one data file: pins, behaviour, datasheet link
 
 Wrong wiring gives wrong results
 - [x] Simulated from the actual connections. High, low, floating, conflict, delay, unreliable open inputs, limited outputs, bounce, unstable latches, missing power or ground
-- [x] Damage: hot, smoke, dead, until replaced free of charge. A switch turns it off. (Simulation done, switch and smoke are part of the page)
+- [x] Damage: hot, smoke, dead, until replaced free of charge. A switch turns it off (the supply's on/off key)
 - [x] A small mistake gives the small, strange error of real life
 
 Help only when asked
-- [ ] Logic probe and multimeter. (step 3: logic analyser)
-- [ ] Hovering shows the pinout, clicking opens the gates inside with live values
-- [ ] "Explain what is happening here" for wires and chips, "Why isn't it working?": hint first, cause when asked again. (Texts done)
+- [x] Logic probe and multimeter. (step 3: logic analyser)
+- [x] Hovering shows the pinout, clicking opens the gates inside with live values
+- [x] "Explain what is happening here" for wires and chips, "Why isn't it working?": hint first, cause when asked again
 
 Building
-- [ ] Snap to holes, colour wires, bend them neatly, select many, copy with wiring, paste, move, rotate, group, label, delete, undo, redo
-- [ ] Clock control: stop, single step, slow, fast
-- [ ] Many projects, autosave, export and import as a file
-- [ ] Laptop first. Phone: open, run, probe, small changes; tap one hole, then the next, to place a wire
-- [ ] Flat view. (step 3: 3D view of the same bench)
+- [x] Snap to holes, colour wires, bend them neatly, select many, copy with wiring, paste, move, rotate, group, label, delete, undo, redo
+- [x] Clock control: stop, single step, slow, fast
+- [x] Many projects, autosave, export and import as a file (and "Copy as text" where downloads are blocked)
+- [x] Laptop first. Phone: open, run, probe, small changes; tap one hole, then the next, to place a wire (not yet tried on a real phone)
+- [x] Flat view. (step 3: 3D view of the same bench)
 
 Ways to start
-- [ ] Empty bench, no task: the default
-- [ ] Guided builds, checked by behaviour, not by wiring: 1 LED and resistor, 2 OR gate, 3 SR latch. (Checks done.) Step 3: 4 555 clock, 5 adder 74LS283, 6 subtraction 74LS86, 7 register from two 74LS173, 8 two registers on a bus through 74LS245, 9 program counter 74LS161, 10 RAM, then the full computer module by module; finished modules can be dropped in
+- [x] Empty bench, no task: the default
+- [x] Guided builds, checked by behaviour, not by wiring: 1 LED and resistor, 2 OR gate, 3 SR latch. Step 3: 4 555 clock, 5 adder 74LS283, 6 subtraction 74LS86, 7 register from two 74LS173, 8 two registers on a bus through 74LS245, 9 program counter 74LS161, 10 RAM, then the full computer module by module; finished modules can be dropped in
 - [ ] (step 3) Finished circuits to copy and ruin: traffic light, dice, digital clock, the 8-bit computer
 
 Tests
 - [x] Pinouts and truth tables from datasheets, every chip on every input. 29 typical mistakes, predicted before the first run
 - [ ] (step 3) The full 8-bit computer from these chips on the bench, running 28 + 14
-- [ ] Speed with 10, 50 and 200 chips, in the browser too
-- [ ] Laptop and phone size, every control used
-- [ ] Every simplification listed. What cannot be simulated honestly says so on the part
+- [~] Speed with 10, 50 and 200 chips: in Node, and in a simulated browser (jsdom). Not yet in a real browser
+- [~] Laptop and phone size, every control used: `test-bench-page.js`, so far only in a simulated browser
+- [x] Every simplification listed on the Notes page. What cannot be simulated honestly says so on the part
 
 ## Decisions
 
@@ -89,8 +89,8 @@ Order given by the user: parts 1 and 2 first, **then stop**; parts 3 to 5 after 
 
 ### What was asked for: the probe
 
-- [ ] Part 1. The original on the bench from real parts, with real current and voltage. Discover its weaknesses by trying: a floating wire, a voltage in between, a fast clock, and how it loads a weak 74LS output
-- [ ] Part 2. One problem and one fix at a time, with a question to guess before each: a) one tip, b) a buffer, c) proper levels, checked against a datasheet, d) floating as its own state, e) short pulses stretched, and a memory light. Each version a part to use, each with a parts list. (Circuits, readings and parts done; questions and workshop open)
+- [x] Part 1. The original on the bench from real parts, with real current and voltage. Discover its weaknesses by trying: a floating wire, a voltage in between, a fast clock, and how it loads a weak 74LS output
+- [x] Part 2. One problem and one fix at a time, with a question to guess before each: a) one tip, b) a buffer, c) proper levels, checked against a datasheet, d) floating as its own state, e) short pulses stretched, and a memory light. Each version a part to use, each with a parts list. (Questions and workshop on the bench done)
 - [ ] Part 3 (after approval). The everyday probe: one key, HIGH, LOW, FLOATING, NOT VALID, CONFLICT or PULSING with the voltage; letters or shapes besides red and green; sound; pinned probes over time; "Who is driving this?", "What does this affect?", compare with a working copy, trigger, magnifier on a phone
 - [ ] Part 4 (after approval). Three new probing ideas, two sentences each, to choose from
 - [ ] Part 5 (after approval). "Find the fault": 10 broken circuits, count the probes, show the shortest way

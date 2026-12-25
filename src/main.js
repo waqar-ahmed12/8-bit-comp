@@ -4,7 +4,9 @@ const ui = computerPart($('#v-computer'));
 lessonPart($('#v-electronics'), 'electronics', 'Just enough electronics');
 lessonPart($('#v-gates'), 'gates', 'From gates to memory');
 lessonPart($('#v-bluetooth'), 'bluetooth', 'One byte through the air');
-const openBench = benchPart($('#v-bench'));
+// The bench is new: if it fails in some browser, the rest of the page still works, and the bench says so
+let openBench = null;
+try { openBench = benchPart($('#v-bench')); } catch (e) { console.error(e); $('#v-bench').replaceChildren(h('div', { class: 'panel start' }, h('h1', { text: 'Open bench' }), h('p', { text: 'The bench could not start in this browser: ' + e.message }))); }
 $('nav').append(...PARTS.map(([id, name], i) => h('a', { href: '#' + id }, i < 4 ? h('b', { text: i + 1 }) : null, name)));
 /* ---------- Start: the whole way of a byte in one line, then the parts in order ---------- */
 {

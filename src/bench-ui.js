@@ -123,7 +123,8 @@ function benchPart(root) {
       live.lens = s('circle', { r: 0.62, class: 'b-lens', style: `--c: var(--led-${c})` });
       body.append(live.glow, live.lens, s('path', { d: 'M0.62 -0.4v0.8', class: 'b-flat' }));
     }
-    g.append(body); live.g = g; draw.set(it.id, live);
+    live.smoke = s('g', { class: 'b-smoke', display: 'none' }, s('circle', { cx: mx, cy: my - 0.8, r: 0.7 }), s('circle', { cx: mx + 0.5, cy: my - 1.6, r: 0.9 }));
+    g.append(body, live.smoke); live.g = g; draw.set(it.id, live);
     return g;
   }
   function drawWire(it) {
@@ -145,7 +146,7 @@ function benchPart(root) {
       for (const [x] of pins) g.append(s('circle', { cx: x, cy: 0.35, r: 0.15, class: 'b-pin' }));
     } else if (m) {
       g.append(s('rect', { x: l, y: t, width: r - l, height: d - t, rx: 0.4, class: 'b-case' }), s('text', { x: m.size[0] / 2, y: t + 0.85, class: 'b-casename', text: `${it.id} · ${m.about}` }));
-      m.posts.forEach(([name, x, y]) => { const side = x === 0 ? 'start' : x === m.size[0] ? 'end' : 'middle'; g.append(s('circle', { cx: x, cy: y, r: 0.42, class: 'b-post ' + (name === '+' ? 'plus' : name === '-' ? 'minus' : '') }), s('text', { x: x + (side === 'start' ? 0.7 : side === 'end' ? -0.7 : 0), y: side === 'middle' ? y - 0.65 : y + 0.25, 'text-anchor': side, class: 'b-postname', text: name.replace('-', '−') })); });
+      m.posts.forEach(([name, x, y]) => { const side = x === 0 ? 'start' : x === m.size[0] ? 'outside' : 'middle'; g.append(s('circle', { cx: x, cy: y, r: 0.42, class: 'b-post ' + (name === '+' ? 'plus' : name === '-' ? 'minus' : '') }), s('text', { x: x + (side === 'middle' ? 0 : 0.7), y: side === 'middle' ? y - 0.65 : y + 0.25, 'text-anchor': side === 'middle' ? 'middle' : 'start', class: 'b-postname', text: name.replace('-', '−') })); });
       live.lamps = (m.lamps || []).map(([id, x, y, letter, word]) => { const c = m.items.find(i => i.id === id)?.color || 'red', glow = s('circle', { cx: x, cy: y, r: 1.2, fill: `url(#glow-${c})`, class: 'b-glow', opacity: 0 }); g.append(glow, s('circle', { cx: x, cy: y, r: 0.45, class: 'b-lamp' }), s('text', { x, y: y + 0.25, class: 'b-lampletter', text: letter }), s('title', { text: word })); return { id: it.id + '/' + id, glow }; });
       for (const [id, x, y, text] of m.keys || []) g.append(s('rect', { x: x - 0.6, y: y - 0.45, width: 1.2, height: 0.9, rx: 0.2, class: 'b-key', 'data-act': 'key', 'data-key': it.id + '/' + id }), s('text', { x, y: y + 1.05, class: 'b-postname', 'text-anchor': 'middle', text }));
       for (const [id, x, y] of m.knobs || []) { const turn = it.set?.[id]?.turn ?? m.items.find(i => i.id === id)?.turn ?? 0.5, a = (-135 + 270 * turn) * Math.PI / 180; g.append(s('circle', { cx: x, cy: y, r: 0.6, class: 'b-knob' }), s('line', { x1: x, y1: y, x2: x + 0.5 * Math.sin(a), y2: y - 0.5 * Math.cos(a), class: 'b-knobline' })); }
@@ -164,7 +165,7 @@ function benchPart(root) {
     } else if (it.t === 'label') {
       g.append(s('text', { x: 0, y: 0.3, class: 'b-label', text: it.text || 'Label' }));
     }
-    live.smoke = s('g', { class: 'b-smoke', hidden: true }, s('circle', { cx: (l + r) / 2, cy: t, r: 0.8 }), s('circle', { cx: (l + r) / 2 + 0.6, cy: t - 1, r: 1 }));
+    live.smoke = s('g', { class: 'b-smoke', display: 'none' }, s('circle', { cx: (l + r) / 2, cy: t, r: 0.8 }), s('circle', { cx: (l + r) / 2 + 0.6, cy: t - 1, r: 1 }));
     g.append(live.smoke);
     draw.set(it.id, live);
     return g;
@@ -192,7 +193,7 @@ function benchPart(root) {
       if (d.lamps) for (const q of d.lamps) { const i = b.parts.get(q.id)?.e?.i || 0; q.glow.setAttribute('opacity', i > 3e-4 ? clamp(0.3 + Math.sqrt(i / 0.01) * 0.6, 0, 1).toFixed(2) : 0); }
       if (d.screen && p) { say(d.screen, p.dead ? 'dead' : p.e ? (b.V[p.n[0]] - b.V[p.n[1]]).toFixed(2) + ' V' : 'off'); say(d.amps, p.e ? H.amps(p.amps) : ''); }
       if (d.cap) cls(d.cap, 'down', !!p?.pos);
-      if (p?.heat && d.g) { const [, , warm, smoke] = p.heat; cls(d.g, 'warm', !p.dead && p.T > warm); cls(d.g, 'hot', !p.dead && p.T > (warm + smoke) / 2); cls(d.g, 'dead', p.dead); if (d.smoke) d.smoke.hidden = !(p.T > smoke && !p.dead || p.dead && p.T > 60); }
+      if (p?.heat && d.g) { const [, , warm, smoke] = p.heat; cls(d.g, 'warm', !p.dead && p.T > warm); cls(d.g, 'hot', !p.dead && p.T > (warm + smoke) / 2); cls(d.g, 'dead', p.dead); if (d.smoke) d.smoke.setAttribute('display', p.T > smoke && !p.dead || p.dead && p.T > 60 ? 'inline' : 'none'); }
       if (d.line && (showLevels || all)) {
         const lvl = showLevels ? b.level(b.net(...d.at)) : '';
         d.line.setAttribute('class', 'b-wire' + (lvl ? ' lv-' + lvl : ''));
@@ -629,11 +630,13 @@ function benchPart(root) {
     let sure = null;
     const rows = list.map(p => h('li', { class: p.id === project?.id ? 'now' : '' }, h('span', { text: `${p.name} · ${p.parts} ${p.parts === 1 ? 'part' : 'parts'}` }), p.id === project?.id ? h('em', { text: 'open now' }) : button('Open', () => open(p.id)),
       button('Delete', function () { if (sure !== p.id) { sure = p.id; this.textContent = 'Really delete?'; return; } store.set('bench.projects', JSON.stringify(projects().filter(q => q.id !== p.id))); try { localStorage.removeItem('bench8.bench.p.' + p.id); } catch { /* private mode */ } if (p.id === project.id) { const rest = projects(); if (rest.length) open(rest[0].id); else newProject('My bench'); } else filesPane(); })));
-    panes.files.replaceChildren(field('This project', name), h('div', { class: 'bar' }, button('New empty bench', () => { newProject('Bench ' + (list.length + 1)); filesPane(); }), button('Save a copy', () => { newProject(project.name + ' (copy)', items); filesPane(); }), button('Export as a file', exportFile), button('Open a file', () => file.click()), file),
-      h('p', { class: 'hint', text: 'Every change is saved on this device by itself. Export a file to keep it elsewhere or to give it to someone.' }), h('ul', { class: 'b-projects plain' }, rows));
+    panes.files.replaceChildren(field('This project', name), h('div', { class: 'bar' }, button('New empty bench', () => { newProject('Bench ' + (list.length + 1)); filesPane(); }), button('Save a copy', () => { newProject(project.name + ' (copy)', items); filesPane(); }), button('Export as a file', exportFile), button('Copy as text', copyText), button('Open a file', () => file.click()), file),
+      h('p', { class: 'hint', text: 'Every change is saved on this device by itself. Export a file to keep it elsewhere or to give it to someone. Where downloads are blocked, Copy as text and paste it into a file ending in .json.' }), h('ul', { class: 'b-projects plain' }, rows));
   }
+  const fileText = () => JSON.stringify({ format: 'open-bench', version: 1, name: project.name, items }, null, 1);
+  async function copyText() { try { await navigator.clipboard.writeText(fileText()); say2('Copied. Paste it into a text file ending in .json to keep it.'); } catch { say2('This browser did not allow copying here.'); } }
   function exportFile() {
-    const blob = new Blob([JSON.stringify({ format: 'open-bench', version: 1, name: project.name, items }, null, 1)], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: (project.name.replace(/[^\w -]+/g, '').trim() || 'bench') + '.bench.json' });
+    const blob = new Blob([fileText()], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: (project.name.replace(/[^\w -]+/g, '').trim() || 'bench') + '.bench.json' });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say2('The file is in your downloads.');
   }
 
@@ -663,6 +666,7 @@ function benchPart(root) {
         { q: 'Touch FLOATING (an open input) with the red wire, then with the green wire. What do the lamps show?', options: ['Red lights', 'Green lights', 'Neither lights'], right: 2, point: 'open', tipWire: 'RED', why: 'Neither lights, and that looks exactly like touching nothing. This probe cannot tell an open wire from no wire.' },
         { q: 'BETWEEN is at 1.5 V: neither a proper low nor a proper high. Touch it with the green wire. What happens?', options: ['Green lights, as for a low', 'Nothing lights', 'Both light'], right: 0, point: 'mid', tipWire: 'GREEN', why: 'The green lamp lights as if the point were low. The probe shows no "in between": it only shows whether enough current flows.' },
         { q: 'FAST CLOCK swings 10,000 times per second. What do you see with the red wire?', options: ['It blinks fast', 'A steady glow at about half brightness', 'Nothing'], right: 1, point: 'fast', tipWire: 'RED', why: 'Your eye averages it: a steady half glow. You cannot tell a fast clock from a weak voltage.' },
+        { q: 'HIGH is a 74LS output, at about 3.7 V on its own. Touch it with the red wire. What happens to the output?', options: ['It stays at 3.7 V', 'It sinks to about 3.2 V', 'It falls to 0 V'], right: 1, point: 'high', tipWire: 'RED', why: 'It sinks to about 3.2 V: the red lamp draws around 4 mA from an output that the datasheet promises only 0.4 mA. Touch the same point with the Probe tool or the meter to see the voltage.' },
         { q: 'LATCH is the set input of a latch, held low by 1 kΩ. Touch it with the green wire and watch the lamp Q on the box.', options: ['Nothing changes', 'The latch sets itself'], right: 1, point: 'latch', tipWire: 'GREEN', why: 'The green wire pushes current from 5 V into the point and lifts it above 2 V. The probe changed the circuit it was meant to watch.' },
       ] },
     { v: 'Probe2', title: 'One tip', text: 'Two wires are clumsy. Here both are joined into one tip, so red and green watch the same point.', wires: ['TIP'],
