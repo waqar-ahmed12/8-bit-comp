@@ -26,6 +26,7 @@ export default async function run(only) {
   // The holes of board B1 at the origin: column 1 to 63, rows as on the board
   const ROW = { 'T+': 0, 'T-': 1, a: 4, b: 5, c: 6, d: 7, e: 8, f: 11, g: 12, h: 13, i: 14, j: 15, 'B+': 18, 'B-': 19 }, hole = (row, col) => [col - 1, ROW[row]];
   const settle = ms => B.b.run(ms * 1e6);
+  const steady = ms => { settle(ms); settle(100); };          // the averages of the last 100 ms, after things have settled
   const fresh = name => { B.newProject(name); B.setRun(false); };
 
   await test('The bench opens as its own part of the page, empty, with the drawer', async () => {
@@ -162,14 +163,14 @@ export default async function run(only) {
     tab('Probe workshop'); const parts = all('.b-guide', $('#bp-probe')); eq(parts.length, 6, 'part 1 and five versions');
     parts[0].open = true; press('Build it on the bench from real parts', parts[0]); ok(B.items.some(i => i.t === 'board') && !B.items.some(i => i.t === 'Probe1'), 'from real parts');
     const lamp = id => B.b.parts.get(id)?.e?.i || 0, red = () => B.items.filter(i => i.t === 'led' && i.color === 'red').map(i => i.id)[0], green = () => B.items.filter(i => i.t === 'led' && i.color === 'green').map(i => i.id)[0];
-    B.setRun(false); B.touch('RED', 'high'); settle(300); ok(lamp(red()) > 0.002 && lamp(green()) < 2e-4, 'red wire on HIGH: red lit');
-    B.touch('RED', null); B.touch('GREEN', 'low'); settle(300); ok(lamp(green()) > 0.002 && lamp(red()) < 2e-4, 'green wire on LOW: green lit');
-    B.touch('GREEN', 'latch'); settle(300); ok(lamp('X1/D1') > 0.002, 'the green wire sets the latch, as predicted');
+    B.setRun(false); B.touch('RED', 'high'); steady(300); ok(lamp(red()) > 0.002 && lamp(green()) < 2e-4, 'red wire on HIGH: red lit');
+    B.touch('RED', null); B.touch('GREEN', 'low'); steady(300); ok(lamp(green()) > 0.002 && lamp(red()) < 2e-4, 'green wire on LOW: green lit');
+    B.touch('GREEN', 'latch'); steady(300); ok(lamp('X1/D1') > 0.002, 'the green wire sets the latch, as predicted');
     // Probe5 touching nothing says FLOATING, on the box drawn on the page
-    parts[4].open = true; press('Put it on the bench', parts[4]); B.setRun(false); settle(1500); B.live(true); const glow = $('[data-id="X2"]', svg).querySelectorAll('.b-glow');
+    parts[4].open = true; press('Put it on the bench', parts[4]); B.setRun(false); steady(1500); B.live(true); const glow = $('[data-id="X2"]', svg).querySelectorAll('.b-glow');
     ok(lamp('X2/D4') > 0.0015 && lamp('X2/D1') < 2e-4, 'Probe5 alone: FLOATING'); ok(+glow[3].getAttribute('opacity') > 0, 'the F lamp glows on the page');
     // a question: guess, then try
-    parts[3].open = true; const q = $('.predict', parts[3]); press('NOT VALID', q); press('Now try it on the bench', q); await sleep(1500); ok($('.predict', parts[3]).classList.contains('good'), 'the guess is checked'); settle(300); ok(lamp('X2/D3') > 0.0015, 'Probe4 at 1.5 V: NOT VALID is lit');
+    parts[3].open = true; const q = $('.predict', parts[3]); press('NOT VALID', q); press('Now try it on the bench', q); await sleep(1500); ok($('.predict', parts[3]).classList.contains('good'), 'the guess is checked'); steady(300); ok(lamp('X2/D3') > 0.0015, 'Probe4 at 1.5 V: NOT VALID is lit');
     tab('Projects'); eq(B.projects().filter(p => p.name.startsWith('Probe workshop')).length, 3, 'one project per version tried, reused when tried again');
   });
 
