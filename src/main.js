@@ -1,9 +1,10 @@
 /* main.js: moving between the parts. */
-const PARTS = [['electronics', 'Electronics'], ['gates', 'Gates'], ['computer', 'Computer'], ['bluetooth', 'Bluetooth'], ['notes', 'Notes']];
+const PARTS = [['electronics', 'Electronics'], ['gates', 'Gates'], ['computer', 'Computer'], ['bluetooth', 'Bluetooth'], ['bench', 'Bench'], ['notes', 'Notes']];
 const ui = computerPart($('#v-computer'));
 lessonPart($('#v-electronics'), 'electronics', 'Just enough electronics');
 lessonPart($('#v-gates'), 'gates', 'From gates to memory');
 lessonPart($('#v-bluetooth'), 'bluetooth', 'One byte through the air');
+const openBench = benchPart($('#v-bench'));
 $('nav').append(...PARTS.map(([id, name], i) => h('a', { href: '#' + id }, i < 4 ? h('b', { text: i + 1 }) : null, name)));
 /* ---------- Start: the whole way of a byte in one line, then the parts in order ---------- */
 {
@@ -104,4 +105,4 @@ function go() {
 }
 addEventListener('hashchange', go);
 go();
-window.bench = { M, N, R, ui, LESSONS, Room };              // for test-page.js
+window.bench = { M, N, R, ui, LESSONS, Room, openBench, BenchSim, BenchHelp, BenchLay };   // for test-page.js and test-bench-page.js
