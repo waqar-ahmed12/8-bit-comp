@@ -1,0 +1,3 @@
+// Serves the project folder on a port of its own, without caching
+const http = require('http'), fs = require('fs'), path = require('path'), root = path.resolve(__dirname, '..'), type = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split(/[?#]/)[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(path.resolve(root))) return r.writeHead(403).end(); fs.readFile(f, (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(d)); }).listen(9342, '127.0.0.1');

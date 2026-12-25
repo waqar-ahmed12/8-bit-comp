@@ -301,7 +301,7 @@ const trouble = l => [...l.b.parts.values()].find(p => p.dead || p.heat && p.T >
 const GUIDES = [
   { id: 'led', title: 'LED and resistor', goal: 'Make an LED light up, and keep it alive.',
     idea: 'An LED keeps about 2 V for itself and does not limit its own current. A resistor in the same path takes the rest of the 5 V and sets the current.',
-    steps: ['Put down a breadboard and a 5 V supply. Wire + of the supply to a red rail and − to a black rail.', 'Put a resistor of 220 to 1,000 Ω from the red rail to any row of five.', 'Put the long leg of the LED into the same row, and the short leg into another row.', 'Wire that other row to the black rail.'],
+    steps: ['Put down a breadboard and a 5 V supply. Wire + of the supply to a rail marked + (red line) and − to a rail marked − (blue line).', 'Put a resistor of 220 to 1,000 Ω from the + rail to any row of five.', 'Put the long leg of the LED into the same row, and the short leg into another row.', 'Wire that other row to the − rail.'],
     then: 'Now ruin it: turn the LED round, or take the resistor away.',
     finished: `supply V1 5
       wire V1+ T+3 red
@@ -318,7 +318,7 @@ const GUIDES = [
     } },
   { id: 'or', title: 'OR gate on a 74LS32', goal: 'An LED that lights when switch A or switch B is on, or both.',
     idea: 'A chip holds four separate OR gates. It needs its own supply on VCC and GND. Every input has to be held high or low at all times.',
-    steps: ['Put a 74LS32 across the gap. Hover over it to see its pins.', 'Wire VCC (pin 14) to a red rail and GND (pin 7) to a black rail. Upper and lower rails are separate: join them with two wires.', 'Put down two switches. Wire the left leg of each to the black rail and the right leg to the red rail. The middle leg is now low or high.', 'Wire the middle legs to 1A (pin 1) and 1B (pin 2).', 'Lead the output 1Y (pin 3) through a resistor and an LED to the black rail.'],
+    steps: ['Put a 74LS32 across the gap. Hover over it to see its pins.', 'Wire VCC (pin 14) to a + rail and GND (pin 7) to a − rail. Upper and lower rails are separate: join them with two wires.', 'Put down two switches. Wire the left leg of each to the − rail and the right leg to the + rail. The middle leg is now low or high.', 'Wire the middle legs to 1A (pin 1) and 1B (pin 2).', 'Lead the output 1Y (pin 3) through a resistor and an LED to the − rail.'],
     then: 'Now ruin it: pull out the wire to 1B and flip switch A. Why is the LED always lit?',
     finished: `supply V1 5
       wire V1+ T+3 red
@@ -363,7 +363,7 @@ const GUIDES = [
     } },
   { id: 'latch', title: 'SR latch from a 74LS02', goal: 'One button switches an LED on, another switches it off. It stays that way after you let go.',
     idea: 'Two NOR gates hold each other: the output of each one goes to an input of the other. That loop remembers one bit. The 74LS02 has a different pin order from most other gate chips: its outputs come first.',
-    steps: ['Put a 74LS02 across the gap and give it its supply. Hover over it: the outputs are pins 1, 4, 10 and 13.', 'Use two gates. Wire 1Y (pin 1) to 2B (pin 6), and 2Y (pin 4) to 1A (pin 2).', 'Put down two buttons across the gap. Wire one side of each to the red rail.', 'Wire the other side of the first button to 1B (pin 3), and of the second to 2A (pin 5).', 'An open input floats. Put a resistor of 1 kΩ from 1B and from 2A to the black rail, so they are low while nobody presses.', 'Lead 2Y (pin 4) through a resistor and an LED to the black rail.'],
+    steps: ['Put a 74LS02 across the gap and give it its supply. Hover over it: the outputs are pins 1, 4, 10 and 13.', 'Use two gates. Wire 1Y (pin 1) to 2B (pin 6), and 2Y (pin 4) to 1A (pin 2).', 'Put down two buttons across the gap. Wire one side of each to the + rail.', 'Wire the other side of the first button to 1B (pin 3), and of the second to 2A (pin 5).', 'An open input floats. Put a resistor of 1 kΩ from 1B and from 2A to the − rail, so they are low while nobody presses.', 'Lead 2Y (pin 4) through a resistor and an LED to the − rail.'],
     then: 'Now keep both buttons pressed (select a button and choose Keep pressed), then let go of both. Which side wins?',
     finished: `supply V1 5
       wire V1+ T+3 red

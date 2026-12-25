@@ -21,9 +21,9 @@ const signed = v => v > 127 ? v - 256 : v;
 // Set a class or a text only when it really changed: the browser then redraws only that part.
 const cls = (e, name, on) => { if (e.classList.contains(name) !== !!on) e.classList.toggle(name, !!on); };
 const say = (e, t) => { t = String(t); if (e.textContent !== t) e.textContent = t; };
-const store = {                                  // remembered on this device only; the page works without it
+const store = {                                  // remembered on this device only; the page works without it. set says whether the browser really kept it
   get: k => { try { return localStorage.getItem('bench8.' + k); } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem('bench8.' + k, v); } catch { /* private mode */ } },
+  set: (k, v) => { try { localStorage.setItem('bench8.' + k, v); return true; } catch { return false; } },
 };
 
 /* ---------- LEDs and switches ---------- */

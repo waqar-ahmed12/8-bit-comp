@@ -278,11 +278,11 @@ add('Probe3', v3, { short: 'Probe 3', about: 'Probe with a buffer', posts: one('
 add('Probe4', v4, { short: 'Probe 4', about: 'Probe with proper levels', posts: one('j22'), lamps: lamps.slice(0, 3) });
 add('Probe5', v5, { short: 'Probe 5', about: 'Probe that knows a floating wire', posts: one('d19', 'T+5', 'T-6'), lamps: lamps.slice(0, 4) });
 add('Probe6', v6, { short: 'Probe 6', about: 'Probe that catches pulses', posts: one('d19', 'T+5', 'T-6'), lamps, keys: [['P1', 13, 2.55, 'Clear']] });
-add('TestPoints', points, { short: 'Test points', about: 'Points to try a probe on', size: [24, 10], title: [19, 10],
+add('TestPoints', points, { short: 'Test points', about: 'Points to try a probe on', size: [24, 10], title: [20.7, 10],
   posts: [post('+', 0, 0, 'T+61'), post('-', 0, 2, 'T-61'),
     post('HIGH', 5, 2, 'i6'), post('LOW', 11, 2, 'i8'), post('FLOATING', 17, 2, 'b8'), post('BETWEEN', 23, 2, 'c14'),
     post('CONFLICT', 5, 6, 'c11'), post('SLOW CLOCK', 11, 6, 'c20'), post('FAST CLOCK', 17, 6, 'i20'), post('PULSE', 23, 6, 'i41'), post('LATCH', 5, 10, 'i49')],
-  lamps: [['D1', 8.5, 10, 'Q', 'the latch']], keys: [['P1', 11.6, 10, 'Reset']], knobs: [['RV1', 23, 4]] });
+  lamps: [['D1', 9, 10, 'Q', 'the latch']], keys: [['P1', 12.7, 10, 'Reset']], knobs: [['RV1', 23, 4]] });
 return { TEXT: { Probe1: v1, Probe2: v2, Probe3: v3, Probe4: v4, Probe5: v5, Probe6: v6, TestPoints: points } };
 })(BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchProbes;

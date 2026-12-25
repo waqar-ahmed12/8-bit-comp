@@ -14,7 +14,7 @@ function frame(it) {
   if (it.t === 'board') return [-1, -1, it.n, 20];
   if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, -2.75, c.pins.length / 2 - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
-  return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.6 + 0.4, 0.8];
+  return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
 }
 // The same rectangle on the bench, as [left, top, right, bottom]
 function body(it) {
@@ -68,6 +68,8 @@ function free(items, x, y, except) {
 
 /* ---------- Laying a wire ----------
    Tries all ways with up to four straight pieces and takes the best: short, few bends, not on top of other wires, not over chips. */
+// The name of a terminal stands beside it: 1 on its right, -1 on its left, 0 above it because there is no room
+const nameSide = (m, [name, x]) => x === m.size[0] ? -1 : x + 0.4 * name.length < m.size[0] - 1 ? 1 : 0;
 const near = (a, b) => [a - 3, a - 2.5, a - 2, a - 1.5, a - 1, a - 0.5, a, a + 0.5, a + 1, a + 1.5, a + 2, a + 2.5, a + 3, b - 3, b - 2.5, b - 2, b - 1.5, b - 1, b - 0.5, b, b + 0.5, b + 1, b + 1.5, b + 2, b + 2.5, b + 3];
 function route(items, a, b, self) {
   const [x1, y1] = a, [x2, y2] = b, X0 = Math.floor(Math.min(x1, x2)) - 9, Y0 = Math.floor(Math.min(y1, y2)) - 9, W = 2 * (Math.ceil(Math.max(x1, x2)) + 9 - X0) + 1, N = 2 * (Math.ceil(Math.max(y1, y2)) + 9 - Y0) + 1;
@@ -86,8 +88,12 @@ function route(items, a, b, self) {
     const cost = CHIPS[it.t] || MODULES[it.t] || it.t === 'supply' ? 2.2 : 1.2;
     for (let x = Math.ceil(2 * (l - X0)); x <= 2 * (r - X0); x++) for (let y = Math.ceil(2 * (t - Y0)); y <= 2 * (d - Y0); y++) { put(across, x, y, cost); put(down, x, y, cost); }
     for (const v of [l - 0.5, r + 0.5]) edges.x.add(Math.round(2 * v) / 2); for (const v of [t - 0.5, d + 0.5]) edges.y.add(Math.round(2 * v) / 2);
-    const pass = posts(it) ? 30 : 1.5;                                             // a wire that runs over a terminal looks as if it ended there
-    if (!it.p) for (const [x, y] of legs(it)) { put(across, X(x), Y(y), pass); put(down, X(x), Y(y), pass); }
+    const box = posts(it);                                                         // a wire that runs over a terminal, or close by, looks as if it ended there; and names stay readable
+    if (!it.p) legs(it).forEach(([x, y], k) => {
+      put(across, X(x), Y(y), box ? 30 : 1.5); put(down, X(x), Y(y), box ? 30 : 1.5); if (!box) return;
+      for (const v of [-0.5, 0.5]) { put(down, X(x + v), Y(y), 8); put(across, X(x), Y(y + v), 8); }
+      if (MODULES[it.t] && !it.r) { const post = MODULES[it.t].posts[k], to = nameSide(MODULES[it.t], post); for (let v = 1; v < 0.4 * post[0].length + 0.7; v += 0.5) { put(down, X(x + v * to), Y(y), 4); put(across, X(x + v * to), Y(y), 2); } }
+    });
   }
   // Sums along each row and column, so that any straight piece costs one subtraction
   const rowSum = new Float32Array((W + 1) * N), colSum = new Float32Array(W * (N + 1));
@@ -211,6 +217,6 @@ function check(list) {
   }
   return out;
 }
-return { frame, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, unpack, check, limit, LIMIT, boardsOf, last };
+return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;
