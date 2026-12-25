@@ -359,8 +359,15 @@ class Bench {
   }
   // The currents of this moment, not an average: for a bench whose time stands still
   still() {
-    for (const e of this.els) { const v = this.V[e.a] - this.V[e.b]; e.i = e.f(v, e); e.w = v * e.i; }
+    for (const e of this.els) { e.i = this.amps(e); e.w = (this.V[e.a] - this.V[e.b]) * e.i; }
     this.meet();
+  }
+  // The current through an element right now. For a capacitor: whatever the other parts at one of its legs leave over
+  amps(e) {
+    if (e.f !== curve.cap) return e.f(this.V[e.a] - this.V[e.b], e);
+    const n = this.hub[e.a] ? e.b : e.a; if (this.hub[n]) return 0;
+    let i = 0; for (const o of this.els) if (o !== e && o.f !== curve.cap && (o.a === n || o.b === n)) i += this.amps(o) * (o.a === n ? 1 : -1);
+    return n === e.a ? -i : i;
   }
   meet() { for (const p of this.supplies) if (p.e) { const v = this.V[p.n[0]] - this.V[p.n[1]]; p.amps = Math.max(0, -p.e.f(v, p.e) - this.drift[p.n[0]]); p.w = Math.max(0, p.e.v0 - v) * p.amps; } else p.amps = p.w = 0; }
   // Nets that can influence each other form a group. Supply rails and other nets with very many parts do not move and separate the groups.

@@ -6,6 +6,7 @@ globalThis.defineChip = S.defineChip; globalThis.defineModule = S.defineModule; 
 for (const f of fs.readdirSync(__dirname + '/src/chips')) if (f.endsWith('.js')) require('./src/chips/' + f);
 const H = globalThis.BenchHelp = require('./src/bench-help.js'), mistakes = require('./mistakes.js'), PROBES = require('./src/probes.js'), wanted = require('./probe-expect.js');
 const { Bench, CHIPS, legs, strip, holes, random } = S, { lab, parse } = H, { POWER, SWITCHES, chip } = mistakes;
+const L = require('./src/bench-lay.js');
 const range = n => Array.from({ length: n }, (_, i) => i), num = n => n.toLocaleString('en');
 let failed = 0;
 const only = process.argv[2];
@@ -318,6 +319,64 @@ test('Every part and every point can be explained, also inside the probes', (ok,
   const m = workshop('Probe4', { TIP: 'high' }); m.b.load(m.items.filter(i => i.id !== 'W5')); ok(H.why(m.b)[0].cause.includes('{X2}'), 'probe without supply is found');
   const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+14\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
   return `      ${num(n)} explanations of parts read`;
+});
+/* ---------- Laying things on the bench ---------- */
+// Which legs are joined, as text: two circuits with the same text are wired alike. name: turns the ids of a copy back into those of the original.
+const wiring = (items, name = i => i) => { const b = new Bench({ noise: false }); b.load(items); return b.on.map(l => l.filter(m => b.parts.has(m.id)).map(m => name(m.id) + '.' + m.leg).sort().join(' ')).filter(Boolean).sort().join('\n'); };
+const CIRCUITS = () => [...H.GUIDES.map(g => parse(g.finished)), ...Object.values(PROBES.TEXT).map(parse)];
+test('Layout: wires run straight, end where they should, and keep off each other where they can', (ok, eq, near) => {
+  let most = 0, n = 0, on = 0, over = 0;
+  for (const items of CIRCUITS()) {
+    const t = performance.now(), laid = L.lay(items); most = Math.max(most, performance.now() - t); eq(wiring(laid), wiring(items), 'same connections');
+    const runs = new Map(), chips = laid.filter(i => CHIPS[i.t]).map(L.body);
+    for (const w of laid.filter(i => i.t === 'wire')) {
+      const from = items.find(i => i.id === w.id).p; eq([w.p[0], w.p[w.p.length - 1]], [from[0], from[from.length - 1]], w.id); n++;
+      for (let k = 1; k < w.p.length; k++) {
+        const [p, q] = [w.p[k - 1], w.p[k]], flat = p[1] === q[1]; ok(flat !== (p[0] === q[0]), `${w.id} is not straight: ${JSON.stringify(w.p)}`); ok([...p, ...q].every(v => Number.isInteger(2 * v)), 'half steps');
+        for (let i = Math.min(...(flat ? [p[0], q[0]] : [p[1], q[1]])); i < Math.max(...(flat ? [p[0], q[0]] : [p[1], q[1]])); i += 0.5) { const key = flat ? `-${i},${p[1]}` : `|${p[0]},${i}`; if (runs.has(key)) on++; runs.set(key, 1); const [x, y] = flat ? [i + 0.25, p[1]] : [p[0], i + 0.25]; if (chips.some(c => x > c[0] && x < c[2] && y > c[1] && y < c[3])) over++; }
+      }
+    }
+  }
+  const rnd = random(8), some = parse(PROBES.TEXT.Probe6); let slow = 0;
+  for (let k = 0; k < 300; k++) { const at = () => [Math.floor(rnd() * 70 - 4), Math.floor(rnd() * 45 - 3)], a = at(), b = at(); if (a + '' === b + '') continue; const t = performance.now(), p = L.route(some, a, b); slow = Math.max(slow, performance.now() - t); eq([p[0], p[p.length - 1]], [a, b]); for (let i = 1; i < p.length; i++) ok(p[i][0] === p[i - 1][0] !== (p[i][1] === p[i - 1][1]), 'straight: ' + JSON.stringify(p)); }
+  return `      ${n} wires: ${on / 2} steps on top of another wire, ${over / 2} steps over a chip. The whole of version 6 takes ${most.toFixed(0)} ms, one wire at most ${slow.toFixed(1)} ms.`;
+});
+test('Layout: moving and turning a board takes everything along and changes no connection', (ok, eq) => {
+  for (const items of CIRCUITS()) {
+    const same = wiring(items), boards = new Set(items.filter(i => i.t === 'board').map(i => i.id));
+    const moved = L.shift(items, boards, 13, -7); eq(wiring(moved), same, 'moved'); const flat = l => l.filter(i => i.t !== 'wire').map(i => i.p ? [i.id, i.p] : [i.id, i.x, i.y, i.r || 0]); eq(flat(L.shift(moved, boards, -13, 7)), flat(items), 'and back');
+    let now = items; for (let k = 0; k < 4; k++) { const r = L.rotate(now, boards); eq(r.why, ''); now = r.items; eq(wiring(now), same, `turned ${k + 1} times`); }
+    eq(flat(now.filter(i => i.t !== 'supply')), flat(items.filter(i => i.t !== 'supply')), 'four turns are none');
+  }
+  // one part alone: a chip can only lie across the gap, so its quarter turn becomes a half turn
+  const l = parse('supply V1 5\n74LS00 U1 f10\nled D1 red a30 a33'), r = L.rotate(l, new Set(['U1'])); eq(r.items.find(i => i.id === 'U1').r, 2); eq(L.legs, undefined); eq(legs(r.items.find(i => i.id === 'U1')).map(String).sort(), legs(l.find(i => i.id === 'U1')).map(String).sort(), 'the same holes');
+});
+test('Layout: a copy is wired like the original', (ok, eq) => {
+  for (const items of CIRCUITS()) {
+    const two = L.copy(items, items, 0, 60), back = new Map(two.map((t, k) => [t.id, items[k].id])); eq(new Set([...items, ...two].map(i => i.id)).size, 2 * items.length, 'new names'); eq(wiring(two, id => back.get(id)), wiring(items)); eq(wiring([...items, ...two], id => back.get(id) || id).split('\n').length, 2 * wiring(items).split('\n').length, 'and not joined with it');
+  }
+  // only the parts are chosen: their wires come along, and so do their supply wires
+  const all = parse(H.GUIDES[1].finished), pick = L.withWiring(all, new Set(['U1', 'S1', 'S2', 'R1', 'D1'])), out = all.filter(i => !pick.has(i.id)).map(i => i.id); eq(out, ['B1', 'V1', 'W1', 'W2', 'W3', 'W4'], 'left behind');
+  const chosen = all.filter(i => pick.has(i.id)), twin = L.seat(all, L.copy(all, chosen, 28, 0), L.onRail(all, chosen)); eq(L.fits(all, twin), '', 'fits beside the original');
+  const l = lab([...all, ...twin]); l.run(5); const [s1, s2, d] = [twin.filter(i => i.t === 'switch')[0].id, twin.filter(i => i.t === 'switch')[1].id, twin.find(i => i.t === 'led').id];
+  for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { l.flip(s1, a); l.flip(s2, b); eq([l.lit(d), l.lit('D1')], [!!(a || b), false], 'the copy works by itself'); }
+});
+test('Layout: what fits and what does not', (ok, eq) => {
+  const l = parse('supply V1 5\n74LS00 U1 f10\nwire a10 T+10'), u = l.find(i => i.id === 'U1'), at = (x, y, r = 0) => L.fits(l, [{ ...u, id: 'U9', x, y, r }]);
+  eq(at(20, 11), ''); eq(at(20, 40), '', 'on the table'); ok(at(12, 11).includes('already'), 'hole taken'); ok(at(60, 11).includes('do not fit'), 'over the edge'); ok(at(20, 9).includes('do not fit'), 'in the gap'); eq(at(30, 8), '', 'not across the gap is allowed: ' + at(30, 8));
+  ok(L.fits(l, [{ id: 'B2', t: 'board', x: 30, y: 5, n: 63 }]).includes('on top')); eq(L.fits(l, [{ id: 'B2', t: 'board', x: 64, y: 0, n: 63 }]), ''); eq(L.fits(l, [{ id: 'B2', t: 'board', x: 0, y: 21, n: 63 }]), '');
+  eq(L.free(l, 9, 4), [9, 5], 'the next free hole of the row'); eq(L.free(l, 20, 6), [20, 6]); eq(L.free(l, 200, 6), [200, 6], 'the table is always free'); const full = parse('led D1 red a20 b20\nled D2 red c20 d20\nled D3 red e20 a25'); eq(L.free(full, 19, 5), null, 'full row');
+});
+test('Layout: a part can be unpacked on the bench and works as before', (ok, eq, near) => {
+  const l = [...parse('supply V1 5')].filter(i => i.t !== 'board'), x = { id: 'X1', t: 'TestPoints', x: 10, y: 0, r: 0, set: { RV1: { turn: 0.6 } } }, out = L.unpack(l, x), b = new Bench({ noise: false });
+  const post = name => S.MODULES.TestPoints.posts.find(p => p[0] === name), wire = (id, a, p) => ({ id, t: 'wire', p: [a, [10 + p[3], p[4]]] }), items = [...l, ...out, wire('W900', legs(l[0])[0], post('+')), wire('W901', legs(l[0])[1], post('-'))]; b.load(items); b.run(1e6);
+  near(b.volts(b.net(10 + post('BETWEEN')[3], post('BETWEEN')[4])), 2.7, 3.05, 'its own knob position'); near(b.volts(b.net(10 + post('LOW')[3], post('LOW')[4])), -0.01, 0.3, 'low');
+});
+test('Files: what was saved can be opened, anything odd is refused or left out', (ok, eq) => {
+  for (const items of CIRCUITS()) eq(wiring(L.check(JSON.parse(JSON.stringify(items)))), wiring(items));
+  const no = (l, why) => { let e; try { L.check(l); } catch (x) { e = x.message; } ok(e && e.length < 90, why + ' should be refused, got ' + e); };
+  const led = { id: 'D1', t: 'led', p: [[0, 0], [1, 0]] }; no({}, 'no list'); no([null], 'nothing'); no([{ ...led, id: 'x"><img>' }], 'odd name'); no([led, led], 'twice the same name'); no([{ ...led, t: 'constructor' }], 'odd type'); no([{ ...led, t: '__proto__' }], 'odd type'); no([{ ...led, p: [[0, 0], [NaN, 1]] }], 'no number'); no([{ ...led, p: [[0, 0], [1e9, 1]] }], 'too far'); no([{ id: 'U1', t: '74LS00', x: '5', y: 1 }], 'text for a number'); no(Array.from({ length: 50001 }, (_, i) => ({ ...led, id: 'D' + i })), 'too many');
+  const [r] = L.check([{ id: 'R1', t: 'resistor', p: [[0, 0], [1, 0]], ohm: -5, evil: 1, color: 'url(x)' }]); eq(r, { id: 'R1', t: 'resistor', p: [[0, 0], [1, 0]], ohm: 1000 }, 'unknown fields are dropped, impossible values replaced');
 });
 test('Guided builds: the finished circuit passes, wrong ones do not', (ok, eq) => {
   const rows = [], wrong = {

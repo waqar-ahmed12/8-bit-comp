@@ -1,0 +1,198 @@
+'use strict';
+/* bench-lay.js: putting things on the bench. What fits where, how a wire is laid, moving, turning and copying with the wiring.
+   Everything works on the list of items and returns a new one; nothing here is drawn or simulated. */
+const BenchLay = ((S, H) => {
+const { CHIPS, MODULES, legs, posts, strip, holes, turn, local } = S;
+const key = (x, y) => x + ',' + y, last = it => it.p[it.p.length - 1], boardsOf = items => items.filter(i => i.t === 'board');
+const hole = (boards, x, y) => { for (const b of boards) if (Math.abs(x - b.x) < 64 && Math.abs(y - b.y) < 64) { const k = strip(b, x, y); if (k) return k; } return null; };
+const byId = (boards, k) => boards.find(b => b.id === k.slice(0, k.lastIndexOf(':')));
+
+/* ---------- Bodies ----------
+   The rectangle a part covers, before it is turned: [left, top, right, bottom] from its first leg */
+function frame(it) {
+  const c = CHIPS[it.t], m = MODULES[it.t];
+  if (it.t === 'board') return [-1, -1, it.n, 20];
+  if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, -2.75, c.pins.length / 2 - 0.5, -0.25];
+  if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
+  return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.6 + 0.4, 0.8];
+}
+// The same rectangle on the bench, as [left, top, right, bottom]
+function body(it) {
+  if (it.p) { const [a, b] = [it.p[0], last(it)], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, long = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, w = it.t === 'resistor' ? 1.3 : it.t === 'diode' ? 0.8 : 0.8, u = Math.abs(a[0] - b[0]) / long, v = Math.abs(a[1] - b[1]) / long, dx = Math.max(0.45, w * u, w === 1.3 ? 0 : 0.8 * v), dy = Math.max(0.45, w * v, w === 1.3 ? 0 : 0.8 * u); return [x - dx, y - dy, x + dx, y + dy]; }
+  const [l, t, r, b] = frame(it), p = turn(l, t, it.r || 0), q = turn(r, b, it.r || 0);
+  return [it.x + Math.min(p[0], q[0]), it.y + Math.min(p[1], q[1]), it.x + Math.max(p[0], q[0]), it.y + Math.max(p[1], q[1])];
+}
+
+/* ---------- What is plugged in where ---------- */
+// "x,y" of each occupied hole -> the item in it. Terminals are not listed: they take any number of wires.
+function used(items, except = new Set()) {
+  const boards = boardsOf(items), map = new Map();
+  for (const it of items) if (it.t !== 'board' && !except.has(it.id) && !posts(it)) for (const [x, y] of legs(it)) if (hole(boards, x, y)) map.set(key(x, y), it.id);
+  return map;
+}
+// Every terminal of a supply or of a part with a circuit inside: "x,y" -> [item, number]
+function terminals(items) { const map = new Map(); for (const it of items) if (posts(it)) legs(it).forEach(([x, y], k) => map.set(key(x, y), [it, k])); return map; }
+// Can these items lie like this among the others? Returns '' or what is in the way.
+function fits(others, moving) {
+  const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]), posts2 = terminals(others);
+  for (const b of boardsOf(moving)) { const [l, t, r, d] = body(b); for (const o of boardsOf(others)) { const q = body(o); if (l < q[2] && q[0] < r && t < q[3] && q[1] < d) return 'Two breadboards cannot lie on top of each other.'; } }
+  for (const it of moving) {
+    if (it.t === 'board' || posts(it) || it.t === 'label') continue;
+    const at = legs(it), inHoles = at.filter(([x, y]) => hole(boards, x, y)).length;
+    for (const [x, y] of at) { const k = key(x, y); if (hole(boards, x, y)) { if (taken.has(k)) return 'There is already something in that hole. Each hole takes one leg.'; taken.set(k, it.id); } }
+    if (!it.p && inHoles && inHoles < at.length) return 'The legs do not fit into the holes here.';
+    if (!it.p && !inHoles && at.some(([x, y]) => posts2.has(key(x, y)))) return 'There is a terminal in the way.';
+  }
+  return '';
+}
+// A free hole for a wire that is meant for this point: the point itself, or the nearest free hole of the same strip. null: the strip is full.
+function free(items, x, y, except) {
+  const boards = boardsOf(items), k = hole(boards, x, y); if (!k) return [x, y];
+  const taken = used(items, except), d = ([a, b]) => Math.abs(a - x) + Math.abs(b - y);
+  return holes(byId(boards, k), k).filter(([a, b]) => !taken.has(key(a, b))).sort((p, q) => d(p) - d(q))[0] || null;
+}
+
+/* ---------- Laying a wire ----------
+   Tries all ways with up to four straight pieces and takes the best: short, few bends, not on top of other wires, not over chips. */
+const near = (a, b) => [a - 3, a - 2.5, a - 2, a - 1.5, a - 1, a - 0.5, a, a + 0.5, a + 1, a + 1.5, a + 2, a + 2.5, a + 3, b - 3, b - 2.5, b - 2, b - 1.5, b - 1, b - 0.5, b, b + 0.5, b + 1, b + 1.5, b + 2, b + 2.5, b + 3];
+function route(items, a, b, self) {
+  const [x1, y1] = a, [x2, y2] = b, X0 = Math.floor(Math.min(x1, x2)) - 9, Y0 = Math.floor(Math.min(y1, y2)) - 9, W = 2 * (Math.ceil(Math.max(x1, x2)) + 9 - X0) + 1, N = 2 * (Math.ceil(Math.max(y1, y2)) + 9 - Y0) + 1;
+  if (W * N > 4e5) return [a, [x2, y1], b];                                       // very far apart: do not think long
+  const across = new Float32Array(W * N), down = new Float32Array(W * N), edges = { x: new Set(near(x1, x2)), y: new Set(near(y1, y2)) };          // what half a step costs when crossing this point sideways, or up and down
+  const X = x => Math.round(2 * (x - X0)), Y = y => Math.round(2 * (y - Y0)), put = (map, x, y, c) => { if (x >= 0 && x < W && y >= 0 && y < N) map[y * W + x] += c; };
+  for (const it of items) {
+    if (it.id === self || it.t === 'label') continue;
+    if (it.t === 'wire') {
+      for (let k = 1; k < it.p.length; k++) { const [p, q] = [it.p[k - 1], it.p[k]], n = Math.round(2 * Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]))), flat = p[1] === q[1]; for (let i = 0; i <= n; i++) { const x = X(p[0] + (q[0] - p[0]) * i / (n || 1)), y = Y(p[1] + (q[1] - p[1]) * i / (n || 1)); put(across, x, y, flat ? 3 : 0.3); put(down, x, y, flat ? 0.3 : 3); } }
+      for (const [x, y] of [it.p[0], last(it)]) { put(across, X(x), Y(y), 1.5); put(down, X(x), Y(y), 1.5); }
+      continue;
+    }
+    const [l, t, r, d] = body(it); if (r < X0 || d < Y0 || l > X0 + W / 2 || t > Y0 + N / 2) continue;
+    if (it.t === 'board') { for (const [x, y] of [[l, t]]) for (let i = Math.max(X0, Math.ceil(x)); i <= Math.min(X0 + W / 2, r); i++) for (let j = Math.max(Y0, Math.ceil(y)); j <= Math.min(Y0 + N / 2, d); j++) if (strip(it, i, j)) { put(across, X(i), Y(j), 0.1); put(down, X(i), Y(j), 0.1); } continue; }
+    const cost = CHIPS[it.t] || MODULES[it.t] || it.t === 'supply' ? 2.2 : 1.2;
+    for (let x = Math.ceil(2 * (l - X0)); x <= 2 * (r - X0); x++) for (let y = Math.ceil(2 * (t - Y0)); y <= 2 * (d - Y0); y++) { put(across, x, y, cost); put(down, x, y, cost); }
+    for (const v of [l - 0.5, r + 0.5]) edges.x.add(Math.round(2 * v) / 2); for (const v of [t - 0.5, d + 0.5]) edges.y.add(Math.round(2 * v) / 2);
+    if (!it.p) for (const [x, y] of legs(it)) { put(across, X(x), Y(y), 1.5); put(down, X(x), Y(y), 1.5); }
+  }
+  // Sums along each row and column, so that any straight piece costs one subtraction
+  const rowSum = new Float32Array((W + 1) * N), colSum = new Float32Array(W * (N + 1));
+  for (let y = 0; y < N; y++) for (let x = 0; x < W; x++) { rowSum[y * (W + 1) + x + 1] = rowSum[y * (W + 1) + x] + across[y * W + x]; colSum[(y + 1) * W + x] = colSum[y * W + x] + down[y * W + x]; }
+  const sideways = (x, y, z) => { const p = X(Math.min(x, z)), q = X(Math.max(x, z)), r = Y(y) * (W + 1); return Math.abs(x - z) + rowSum[r + q + 1] - rowSum[r + p]; };
+  const upright = (x, y, z) => { const p = Y(Math.min(y, z)), q = Y(Math.max(y, z)), c = X(x); return Math.abs(y - z) + colSum[(q + 1) * W + c] - colSum[p * W + c]; };
+  const xs = [...edges.x].filter(x => X(x) >= 0 && X(x) < W), ys = [...edges.y].filter(y => Y(y) >= 0 && Y(y) < N), BEND = 0.8;
+  let best = Infinity, way = null; const take = (cost, p) => { if (cost < best - 1e-6) { best = cost; way = p; } };
+  if (y1 === y2) take(sideways(x1, y1, x2), []); if (x1 === x2) take(upright(x1, y1, y2), []);
+  if (x1 !== x2 && y1 !== y2) { take(sideways(x1, y1, x2) + upright(x2, y1, y2) + BEND, [[x2, y1]]); take(upright(x1, y1, y2) + sideways(x1, y2, x2) + BEND, [[x1, y2]]); }
+  for (const x of xs) if (x !== x1 && x !== x2) take(sideways(x1, y1, x) + upright(x, y1, y2) + sideways(x, y2, x2) + 2 * BEND, [[x, y1], [x, y2]]);
+  for (const y of ys) if (y !== y1 && y !== y2) take(upright(x1, y1, y) + sideways(x1, y, x2) + upright(x2, y, y2) + 2 * BEND, [[x1, y], [x2, y]]);
+  for (const x of xs) for (const y of ys) {
+    if (x === x1 || y === y2 && x === x2) continue;
+    if (y !== y1 && x !== x2) take(upright(x1, y1, y) + sideways(x1, y, x) + upright(x, y, y2) + sideways(x, y2, x2) + 3 * BEND, [[x1, y], [x, y], [x, y2]]);
+    if (y !== y2) take(sideways(x1, y1, x) + upright(x, y1, y) + sideways(x, y, x2) + upright(x2, y, y2) + 3 * BEND, [[x, y1], [x, y], [x2, y]]);
+  }
+  return tidy([a, ...way, b]);
+}
+// Without points that change nothing
+function tidy(p) { const out = [p[0]]; for (let i = 1; i < p.length; i++) { const [a, b, c] = [out[out.length - 1], p[i], p[i + 1]]; if (a[0] === b[0] && a[1] === b[1]) { if (!c && out.length > 1) out[out.length - 1] = b; continue; } if (c && (a[0] === b[0] && b[0] === c[0] || a[1] === b[1] && b[1] === c[1])) continue; out.push(b); } return out.length > 1 ? out : [p[0], p[p.length - 1]]; }
+// Lay all wires of a circuit that was written as text, the short ones first
+function lay(items) {
+  const long = w => Math.abs(w.p[0][0] - last(w)[0]) + Math.abs(w.p[0][1] - last(w)[1]), done = items.filter(i => i.t !== 'wire'), at = new Map();
+  for (const w of items.filter(i => i.t === 'wire').sort((p, q) => long(p) - long(q))) { const n = { ...w, p: route(done, w.p[0], last(w)) }; done.push(n); at.set(w.id, n); }
+  return items.map(i => at.get(i.id) || i);
+}
+// Pull one straight piece of a wire sideways, to x or y = at. Its neighbours follow; at the ends a new bend appears.
+function bend(p, k, at) {
+  const flat = p[k][1] === p[k + 1][1], q = p.map(v => [...v]), i = flat ? 1 : 0;
+  if (q[k][i] === at) return p;
+  const a = [...q[k]], b = [...q[k + 1]]; a[i] = b[i] = at;
+  return tidy([...q.slice(0, k === 0 ? 1 : k), a, b, ...q.slice(k + 1 === p.length - 1 ? k + 1 : k + 2)]);
+}
+
+/* ---------- Names ---------- */
+const LETTER = { board: 'B', supply: 'V', led: 'D', diode: 'D', resistor: 'R', cap: 'C', pot: 'RV', switch: 'S', button: 'P', wire: 'W', label: 'T', CLOCK: 'K' };
+function namer(items) {
+  const top = {}; for (const it of items) { const m = it.id.match(/^([A-Z]+)(\d+)$/); if (m) top[m[1]] = Math.max(top[m[1]] || 0, +m[2]); }
+  return t => { const l = LETTER[t] || (MODULES[t] ? 'X' : 'U'); return l + (top[l] = (top[l] || 0) + 1); };
+}
+
+/* ---------- Many at once ---------- */
+// Boards take along what is plugged into them. Returns the ids that move as a whole, and the ends of wires that move alone: id -> [first end, last end]
+function along(items, ids) {
+  const boards = items.filter(i => i.t === 'board' && ids.has(i.id)), all = new Set(ids), ends = new Map(), post = terminals(items.filter(i => ids.has(i.id)));
+  for (const it of items) {
+    if (all.has(it.id) || it.t === 'board') continue;
+    const on = legs(it).map(([x, y]) => !!hole(boards, x, y) || !!it.p && post.has(key(x, y)));
+    if (it.p) { if (on[0] && on[1]) all.add(it.id); else if (on[0] || on[1]) ends.set(it.id, on); } else if (on.length && on.every(Boolean) && !posts(it)) all.add(it.id);
+  }
+  return { all, ends };
+}
+// Move and turn. f: point -> new point. dr: quarter turns.
+function change(items, ids, f, dr = 0) {
+  const { all, ends } = along(items, ids), out = items.map(it => all.has(it.id) ? it.p ? { ...it, p: it.p.map(q => f(...q)) } : (([x, y]) => ({ ...it, x, y, r: ((it.r || 0) + dr) % 4 }))(f(it.x, it.y)) : it);
+  return out.map(it => { const on = ends.get(it.id); if (!on) return it; const a = on[0] ? f(...it.p[0]) : it.p[0], b = on[1] ? f(...last(it)) : last(it); return { ...it, p: it.t === 'wire' ? route(out, a, b, it.id) : [a, b] }; });
+}
+const shift = (items, ids, dx, dy) => change(items, ids, (x, y) => [x + dx, y + dy]);
+// A quarter turn to the right about the middle of the selection. A single part takes the next turn in which it fits.
+function rotate(items, ids) {
+  const { all } = along(items, ids), sel = items.filter(i => all.has(i.id)), rest = items.filter(i => !all.has(i.id)), pts = sel.filter(i => i.t !== 'label' || sel.length === 1).flatMap(i => i.t === 'board' ? [[body(i)[0] + 1, body(i)[1] + 1], [body(i)[2] - 1, body(i)[3] - 1]] : i.t === 'label' ? [[i.x, i.y]] : legs(i));
+  if (!pts.length) return { items, why: '' };
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), cx = Math.min(...xs) + Math.max(...xs), cy = Math.min(...ys) + Math.max(...ys);    // twice the middle
+  const one = sel[0], up = one.p ? one.p[0][0] === last(one)[0] : (one.r || 0) % 2; let why = '';       // up: turned already, so the rounding goes the other way and four turns lead back
+  for (const r of [1, 2, 3]) {
+    const px = cx / 2, py = cy / 2, f = (x, y) => { const q = turn(x - px, y - py, r), o = r % 2 && (cx + cy) % 2 ? up ? -0.5 : 0.5 : 0; return [px + q[0] + o, py + q[1] + o]; }, next = change(items, ids, f, r), now = next.filter(i => all.has(i.id));
+    const w = fits(next.filter(i => !all.has(i.id)), now); if (!w) return { items: next, why: '' }; why ||= w;
+  }
+  return { items, why, rest };
+}
+// The selection with its wiring: wires whose ends both belong to it, or of which one end is on a supply rail
+function withWiring(items, ids) {
+  const { all } = along(items, ids), boards = boardsOf(items), mine = new Set(), rail = k => /:r\d+$/.test(k);
+  for (const it of items) if (all.has(it.id) && it.t !== 'wire' && it.t !== 'board') for (const [x, y] of legs(it)) { const k = hole(boards, x, y); if (k && !rail(k)) mine.add(k); }
+  for (const it of items) if (it.p && !all.has(it.id)) { const [a, b] = legs(it).map(([x, y]) => hole(boards, x, y)), on = k => k && mine.has(k); if (on(a) && (on(b) || b && rail(b)) || on(b) && a && rail(a)) all.add(it.id); }
+  return all;
+}
+// Copies with new names. Groups stay groups of their own.
+function copy(items, chosen, dx = 0, dy = 0) {
+  const name = namer(items), groups = new Map(); let g = Math.max(0, ...items.map(i => i.g || 0));
+  return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
+}
+// Rails have a gap after every fifth hole. A wire that was plugged into a rail takes the nearest free hole of the rail it lands on.
+const onRail = (items, list) => { const boards = boardsOf(items); return list.map(it => it.p ? legs(it).map(([x, y]) => /:r/.test(hole(boards, x, y))) : null); };
+function seat(others, moving, rails) {
+  const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]);
+  return moving.map((it, n) => {
+    if (!rails[n]?.includes(true)) return it;
+    const p = [...it.p]; let moved = false;
+    rails[n].forEach((on, end) => {
+      if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at];
+      for (const b of boards) { const [c, q] = local(b, x, y); if (c < 0 || c >= b.n || ![0, 1, 18, 19].includes(q)) continue; const to = holes(b, `${b.id}:r${q}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => Math.abs(s[0] - x) + Math.abs(s[1] - y) - Math.abs(t[0] - x) - Math.abs(t[1] - y))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); } return; }
+    });
+    return !moved ? it : { ...it, p: it.t === 'wire' ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
+  });
+}
+// The parts inside, laid out on the bench at x, y. name: the item that is taken apart
+function unpack(items, it) { const m = MODULES[it.t], inner = lay(m.items).map(i => ({ ...i, ...it.set?.[i.id] })); return copy(items, inner, it.x, it.y); }
+
+/* ---------- Which files can be opened ---------- */
+const NUM = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e6, POINT = p => Array.isArray(p) && p.length === 2 && p.every(NUM);
+// Keeps only what the bench understands. Returns the items, or throws in plain words.
+function check(list) {
+  if (!Array.isArray(list)) throw Error('This file holds no bench.');
+  if (list.length > 50000) throw Error('This bench has more than 50,000 parts.');
+  const seen = new Set(), out = [];
+  for (const i of list) {
+    if (!i || typeof i.id !== 'string' || !/^[A-Z]{1,3}\d{1,7}$/.test(i.id) || seen.has(i.id)) throw Error('A part in this file has no proper name.');
+    if (typeof i.t !== 'string' || !(Object.hasOwn(CHIPS, i.t) || Object.hasOwn(MODULES, i.t) || Object.hasOwn(LETTER, i.t))) throw Error(`This file uses a part that this bench does not have: ${String(i.t).slice(0, 30)}`);
+    const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
+    if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!NUM(i.x) || !NUM(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
+    for (const k of ['volts', 'ohm', 'uf', 'turn', 'hz', 'g']) if (NUM(i[k]) && i[k] >= 0) n[k] = i[k];
+    if (i.t === 'board') n.n = i.n === 30 ? 30 : 63; if (i.t === 'resistor' || i.t === 'pot') n.ohm = Math.min(1e8, Math.max(0.1, n.ohm || 1000)); if (i.t === 'cap') n.uf = Math.min(1e5, Math.max(1e-6, n.uf || 0.1)); if (i.t === 'supply') n.volts = Math.min(30, n.volts ?? 5); if (i.t === 'CLOCK') n.hz = Math.min(1e7, Math.max(0.01, n.hz || 1));
+    if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
+    if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; for (const q of ['turn', 'hz', 'ohm', 'uf']) if (NUM(i.set[k]?.[q])) v[q] = i.set[k][q]; if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
+    out.push(n);
+  }
+  return out;
+}
+return { frame, body, hole, used, terminals, fits, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, unpack, check, boardsOf, last };
+})(BenchSim, BenchHelp);
+if (typeof module !== 'undefined') module.exports = BenchLay;
