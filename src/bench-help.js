@@ -76,6 +76,16 @@ const GATE = { NOT: h => h ? 'NOT turns low into high' : 'NOT turns high into lo
   OR: h => h ? 'OR: at least one input is high' : 'OR: no input is high', NOR: h => h ? 'NOR: no input is high' : 'NOR: at least one input is high', XOR: h => h ? 'XOR: the inputs differ' : 'XOR: the inputs are equal' };
 const word = h => h ? 'high' : 'low';
 
+// What the multimeter shows. In ohm mode it sends a small current of its own through the circuit, as a real one does.
+function gauge(b) {
+  const m = b.meter, e = m?.e; if (!e) return { text: '– – –', note: '' };
+  const v = b.V[e.a] - b.V[e.b], sign = x => x < 0 ? '−' : '';
+  if (m.mode === 'volt') return { value: v, text: `${sign(Math.round(v * 100))}${Math.abs(v).toFixed(2)} V`, note: 'The red lead against the black lead.' };
+  if (m.mode === 'amp') { const i = e.a === e.b ? 0 : b.amps(e); return { value: i, text: Math.abs(i) >= 1 ? `${sign(i)}${Math.abs(i).toFixed(2)} A` : `${sign(Math.round(i * 1e5))}${(Math.abs(i) * 1000).toFixed(2)} mA`, note: 'The current flows through the meter, so it joins the two points like a wire. Take the wire out and measure in its place.' }; }
+  const live = b.supplies.some(p => p.e), r = v <= 0 ? 0 : v > 2.499 ? Infinity : v * 2500 / (2.5 - v);
+  return { value: r, text: r === Infinity ? 'no connection' : ohms(r < 0.05 ? 0 : r), note: live ? 'The supply is on. Its currents disturb this measurement, so the number is wrong. Switch the supply off first.' : r < 1 ? 'The two points are connected.' : '' };
+}
+
 /* ---------- What holds a point ---------- */
 // All nets that a supply or a working output reaches through something that conducts
 function reach(b) {
@@ -392,6 +402,6 @@ const GUIDES = [
       return { ok: false, text: got.every(v => v === got[0]) ? `I pressed every button. The LED is always ${got[0] ? 'lit' : 'dark'}.` : got[0] === 1 && got[1] === 0 ? `Pressing {${S}} lights the LED, but it goes out when I let go. The circuit does not remember yet.` : 'The LED reacts, but not like a latch:', table };
     } },
 ];
-return { parse, lab, volts, amps, ohms, watts, list, leg, look, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
+return { parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
 })(BenchSim);
 if (typeof module !== 'undefined') module.exports = BenchHelp;

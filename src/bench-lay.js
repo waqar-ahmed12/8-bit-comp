@@ -36,6 +36,8 @@ function terminals(items) { const map = new Map(); for (const it of items) if (p
 function fits(others, moving) {
   const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]), posts2 = terminals(others);
   for (const b of boardsOf(moving)) { const [l, t, r, d] = body(b); for (const o of boardsOf(others)) { const q = body(o); if (l < q[2] && q[0] < r && t < q[3] && q[1] < d) return 'Two breadboards cannot lie on top of each other.'; } }
+  const big = i => i.t === 'board' || posts(i);
+  for (const a of moving) if (big(a)) { const p = body(a); for (const b of others) if (big(b) && (posts(a) || posts(b))) { const q = body(b); if (p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]) return `{${b.id}} is in the way.`; } }
   for (const it of moving) {
     if (it.t === 'board' || posts(it) || it.t === 'label') continue;
     const at = legs(it), inHoles = at.filter(([x, y]) => hole(boards, x, y)).length;
@@ -44,6 +46,18 @@ function fits(others, moving) {
     if (!it.p && !inHoles && at.some(([x, y]) => posts2.has(key(x, y)))) return 'There is a terminal in the way.';
   }
   return '';
+}
+/* Nobody hits a hole exactly. How many steps must something still move to lie well? A board clicks onto its neighbours; a chip, a switch or a button looks for the nearest holes for all its legs,
+   first where no two legs share a strip: for a chip that is across the gap. [0, 0] if it fits where it is, however wrong that may be, or if there is no place nearby. */
+const STEPS = [-2, -1, 0, 1, 2].flatMap(u => [-3, -2, -1, 0, 1, 2, 3].map(v => [u, v])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+function nudge(others, moving) {
+  const one = moving[0], bs = boardsOf(moving), go = ([u, v]) => moving.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }), here = boardsOf(others); let tries = [];
+  if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + 21], [o.x, o.y - 21]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
+  else if (moving.length === 1 && !one.p && !posts(one) && legs(one).length) {
+    const strips = d => legs(go(d)[0]).map(([x, y]) => hole(here, x, y)), shared = d => { const k = strips(d); return k.length - new Set(k).size; };
+    tries = STEPS.filter(d => strips(d).every(Boolean)); if (tries[0] + '' !== '0,0') tries.sort((p, q) => shared(p) - shared(q));
+  }
+  return tries.find(d => !fits(others, go(d))) || [0, 0];
 }
 // A free hole for a wire that is meant for this point: the point itself, or the nearest free hole of the same strip. null: the strip is full.
 function free(items, x, y, except) {
@@ -72,7 +86,8 @@ function route(items, a, b, self) {
     const cost = CHIPS[it.t] || MODULES[it.t] || it.t === 'supply' ? 2.2 : 1.2;
     for (let x = Math.ceil(2 * (l - X0)); x <= 2 * (r - X0); x++) for (let y = Math.ceil(2 * (t - Y0)); y <= 2 * (d - Y0); y++) { put(across, x, y, cost); put(down, x, y, cost); }
     for (const v of [l - 0.5, r + 0.5]) edges.x.add(Math.round(2 * v) / 2); for (const v of [t - 0.5, d + 0.5]) edges.y.add(Math.round(2 * v) / 2);
-    if (!it.p) for (const [x, y] of legs(it)) { put(across, X(x), Y(y), 1.5); put(down, X(x), Y(y), 1.5); }
+    const pass = posts(it) ? 30 : 1.5;                                             // a wire that runs over a terminal looks as if it ended there
+    if (!it.p) for (const [x, y] of legs(it)) { put(across, X(x), Y(y), pass); put(down, X(x), Y(y), pass); }
   }
   // Sums along each row and column, so that any straight piece costs one subtraction
   const rowSum = new Float32Array((W + 1) * N), colSum = new Float32Array(W * (N + 1));
@@ -174,7 +189,10 @@ function seat(others, moving, rails) {
 function unpack(items, it) { const m = MODULES[it.t], inner = lay(m.items).map(i => ({ ...i, ...it.set?.[i.id] })); return copy(items, inner, it.x, it.y); }
 
 /* ---------- Which files can be opened ---------- */
-const NUM = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e6, POINT = p => Array.isArray(p) && p.length === 2 && p.every(NUM);
+const NUM = v => typeof v === 'number' && isFinite(v), PLACE = v => NUM(v) && Math.abs(v) < 1e6, POINT = p => Array.isArray(p) && p.length === 2 && p.every(PLACE);
+// The smallest and largest value of everything that can be set: volts, ohms, microfarads, the position of a knob, swings per second, the number of a group
+const LIMIT = { volts: [0, 30], ohm: [0.1, 1e8], uf: [1e-6, 1e5], turn: [0, 1], hz: [0.01, 1e7], g: [0, 1e6] };
+const limit = (k, v) => Math.min(LIMIT[k][1], Math.max(LIMIT[k][0], v)), values = (to, from, names) => { for (const k of names) if (NUM(from?.[k]) && from[k] >= 0) to[k] = limit(k, from[k]); };
 // Keeps only what the bench understands. Returns the items, or throws in plain words.
 function check(list) {
   if (!Array.isArray(list)) throw Error('This file holds no bench.');
@@ -184,15 +202,15 @@ function check(list) {
     if (!i || typeof i.id !== 'string' || !/^[A-Z]{1,3}\d{1,7}$/.test(i.id) || seen.has(i.id)) throw Error('A part in this file has no proper name.');
     if (typeof i.t !== 'string' || !(Object.hasOwn(CHIPS, i.t) || Object.hasOwn(MODULES, i.t) || Object.hasOwn(LETTER, i.t))) throw Error(`This file uses a part that this bench does not have: ${String(i.t).slice(0, 30)}`);
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
-    if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!NUM(i.x) || !NUM(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
-    for (const k of ['volts', 'ohm', 'uf', 'turn', 'hz', 'g']) if (NUM(i[k]) && i[k] >= 0) n[k] = i[k];
-    if (i.t === 'board') n.n = i.n === 30 ? 30 : 63; if (i.t === 'resistor' || i.t === 'pot') n.ohm = Math.min(1e8, Math.max(0.1, n.ohm || 1000)); if (i.t === 'cap') n.uf = Math.min(1e5, Math.max(1e-6, n.uf || 0.1)); if (i.t === 'supply') n.volts = Math.min(30, n.volts ?? 5); if (i.t === 'CLOCK') n.hz = Math.min(1e7, Math.max(0.01, n.hz || 1));
+    if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
+    values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
+    if (i.t === 'board') n.n = i.n === 30 ? 30 : 63; if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
     if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
-    if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; for (const q of ['turn', 'hz', 'ohm', 'uf']) if (NUM(i.set[k]?.[q])) v[q] = i.set[k][q]; if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
+    if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
     out.push(n);
   }
   return out;
 }
-return { frame, body, hole, used, terminals, fits, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, unpack, check, boardsOf, last };
+return { frame, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;

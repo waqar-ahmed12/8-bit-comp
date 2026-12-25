@@ -320,6 +320,18 @@ test('Every part and every point can be explained, also inside the probes', (ok,
   const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+14\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
   return `      ${num(n)} explanations of parts read`;
 });
+test('Multimeter: volts, ohms and milliamperes, also used wrongly', (ok, eq, near) => {
+  const text = `supply V1 5\nwire V1+ T+3\nwire V1- T-3\nresistor R1 330 T+15 a15\nled D1 red c15 c18`, run = (more, mode, p, q, off) => { const items = parse(text + more); if (off) items.find(i => i.t === 'supply').on = false; const b = new Bench({ noise: false }), at = n => parse(`wire ${n} a63`).find(i => i.t === 'wire').p[0]; b.meter = { mode, at: [at(p), at(q)] }; b.load(items); b.run(1e6); return H.gauge(b); };
+  near(run('\nwire a18 T-18', 'volt', 'c15', 'c18').value, 1.85, 1.95, 'across the LED'); near(run('\nwire a18 T-18', 'volt', 'c18', 'c15').value, -1.95, -1.85, 'leads swapped');
+  near(run('', 'amp', 'a18', 'T-18').value * 1000, 9, 9.8, 'in place of the wire'); near(run('\nwire a18 T-18', 'amp', 'T+21', 'T-21').value, 1.9, 2.3, 'straight across the supply: a short circuit');
+  near(run('', 'ohm', 'T+21', 'a15', true).value, 329, 331, 'resistor'); near(run('', 'ohm', 'a30', 'b30', true).value, 0, 0.01, 'same row'); eq(run('', 'ohm', 'a30', 'a31', true).text, 'no connection'); ok(run('\nwire a18 T-18', 'ohm', 'T+21', 'a15').note.includes('Switch the supply off'), 'warns');
+});
+test('Switches: the position stays when the wiring is read again, also inside a part; a step says what changed', (ok, eq) => {
+  const o = lab('supply V1 5\nwire V1+ T+3\nwire V1- T-3\nswitch S1 a30 off\nwire b30 T-31\nwire b32 T+33\nTestPoints X1 0 40'), was = o.items.find(i => i.id === 'S1'); o.flip('S1', true); o.b.flip('X1/P1', true); o.run(20);
+  eq(was.on, false, 'the list given to the bench is left alone'); o.b.load(o.b.items); eq([o.part('S1').pos, o.part('X1/P1').pos], [1, 1], 'after reading the wiring again');
+  const s = lab(`supply V1 5\nwire V1+ T+3\nwire V1- T-3\n74LS04 U1 f10\nwire a10 T+10\nwire j16 B-16\nwire T-60 B-60\nswitch S1 a30 off\nwire b30 T-31\nwire b32 T+33\nwire b31 g10`, { noise: false }); s.run(5); s.b.flip('S1', true); const seen = []; for (let k = 0; k < 9 && s.b.step(); k++) seen.push(s.b.what.own ? s.b.what.own.id : s.b.what.part.id);
+  ok(seen.includes('S1') && seen.includes('U1'), 'the contact, then the gate: ' + seen);
+});
 /* ---------- Laying things on the bench ---------- */
 // Which legs are joined, as text: two circuits with the same text are wired alike. name: turns the ids of a copy back into those of the original.
 const wiring = (items, name = i => i) => { const b = new Bench({ noise: false }); b.load(items); return b.on.map(l => l.filter(m => b.parts.has(m.id)).map(m => name(m.id) + '.' + m.leg).sort().join(' ')).filter(Boolean).sort().join('\n'); };
@@ -367,6 +379,19 @@ test('Layout: what fits and what does not', (ok, eq) => {
   ok(L.fits(l, [{ id: 'B2', t: 'board', x: 30, y: 5, n: 63 }]).includes('on top')); eq(L.fits(l, [{ id: 'B2', t: 'board', x: 64, y: 0, n: 63 }]), ''); eq(L.fits(l, [{ id: 'B2', t: 'board', x: 0, y: 21, n: 63 }]), '');
   eq(L.free(l, 9, 4), [9, 5], 'the next free hole of the row'); eq(L.free(l, 20, 6), [20, 6]); eq(L.free(l, 200, 6), [200, 6], 'the table is always free'); const full = parse('led D1 red a20 b20\nled D2 red c20 d20\nled D3 red e20 a25'); eq(L.free(full, 19, 5), null, 'full row');
 });
+test('Layout: what is dropped nearly right finds its holes, and boards click together', (ok, eq) => {
+  const l = parse('supply V1 5\n74LS00 U1 f10'), at = (t, x, y, more) => L.nudge(l, [{ id: 'Z9', t, x, y, r: 0, ...more }]);
+  for (const [y, d] of [[9, 2], [10, 1], [11, 0], [12, -1], [13, -2]]) eq(at('74LS04', 30, y), [0, d], 'a chip looks for the gap from row ' + y);
+  eq(at('74LS04', 30, 14), [0, 0], 'rows f and i: it fits there, wrong as it may be, so it stays'); eq(at('74LS04', 11, 12)[0] !== 0, false, 'too far from a free place'); eq(at('74LS04', 57, 11), [-1, 0], 'at the right edge'); eq(at('74LS04', 30, 40), [0, 0], 'on the table');
+  eq(at('switch', 30, 9), [0, -1]); eq(at('button', 30, 10), [0, 1]); eq(at('board', 62, 1, { n: 63 }), [2, -1], 'beside the first board'); eq(at('board', 2, 23, { n: 30 }), [-2, -2], 'below it'); eq(at('board', 30, 40, { n: 30 }), [0, 0], 'far away'); eq(at('board', 40, 5, { n: 30 }), [0, 0], 'on top of it: not moved, and refused');
+  ok(L.fits(l, [{ id: 'V2', t: 'supply', x: 10, y: 5, volts: 5 }]).includes('{B1} is in the way'), 'a supply on a board'); ok(L.fits(l, [{ id: 'B2', t: 'board', x: -40, y: 0, n: 30 }]).includes('{V1} is in the way'), 'a board on a supply'); eq(L.fits(l, [{ id: 'V2', t: 'supply', x: -6, y: 12, volts: 5 }]), '');
+});
+test('Layout: no wire runs over a terminal where it does not end', (ok, eq) => {
+  // The probe tip on LATCH must not look as if it touched CONFLICT as well, and the other way round
+  const l = [{ id: 'X1', t: 'TestPoints', x: 0, y: 0, r: 0 }, { id: 'X2', t: 'Probe6', x: 0, y: 18, r: 0 }], out = S.MODULES.TestPoints.posts, all = [...L.terminals(l).keys()].map(k => k.split(',').map(Number)), tip = legs(l[1])[2]; let n = 0;
+  for (const p of out.filter(p => p[0].length > 1)) { const way = L.route(l, tip, [p[1], p[2]]); for (let k = 1; k < way.length; k++) { const [a, b] = [way[k - 1], way[k]]; for (const [x, y] of all) if (!(x === tip[0] && y === tip[1]) && !(x === p[1] && y === p[2]) && x >= Math.min(a[0], b[0]) && x <= Math.max(a[0], b[0]) && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1])) n++; } }
+  eq(n, 0, 'terminals under a wire that goes elsewhere');
+});
 test('Layout: a part can be unpacked on the bench and works as before', (ok, eq, near) => {
   const l = [...parse('supply V1 5')].filter(i => i.t !== 'board'), x = { id: 'X1', t: 'TestPoints', x: 10, y: 0, r: 0, set: { RV1: { turn: 0.6 } } }, out = L.unpack(l, x), b = new Bench({ noise: false });
   const post = name => S.MODULES.TestPoints.posts.find(p => p[0] === name), wire = (id, a, p) => ({ id, t: 'wire', p: [a, [10 + p[3], p[4]]] }), items = [...l, ...out, wire('W900', legs(l[0])[0], post('+')), wire('W901', legs(l[0])[1], post('-'))]; b.load(items); b.run(1e6);
@@ -377,6 +402,7 @@ test('Files: what was saved can be opened, anything odd is refused or left out',
   const no = (l, why) => { let e; try { L.check(l); } catch (x) { e = x.message; } ok(e && e.length < 90, why + ' should be refused, got ' + e); };
   const led = { id: 'D1', t: 'led', p: [[0, 0], [1, 0]] }; no({}, 'no list'); no([null], 'nothing'); no([{ ...led, id: 'x"><img>' }], 'odd name'); no([led, led], 'twice the same name'); no([{ ...led, t: 'constructor' }], 'odd type'); no([{ ...led, t: '__proto__' }], 'odd type'); no([{ ...led, p: [[0, 0], [NaN, 1]] }], 'no number'); no([{ ...led, p: [[0, 0], [1e9, 1]] }], 'too far'); no([{ id: 'U1', t: '74LS00', x: '5', y: 1 }], 'text for a number'); no(Array.from({ length: 50001 }, (_, i) => ({ ...led, id: 'D' + i })), 'too many');
   const [r] = L.check([{ id: 'R1', t: 'resistor', p: [[0, 0], [1, 0]], ohm: -5, evil: 1, color: 'url(x)' }]); eq(r, { id: 'R1', t: 'resistor', p: [[0, 0], [1, 0]], ohm: 1000 }, 'unknown fields are dropped, impossible values replaced');
+  const big = parse('supply V1 0\nresistor R1 1000000 a1 a5\nresistor R2 4700000 b1 b5\npot RV1 2200000 c10 0.3\nCLOCK K1 a20 2000000'); eq(L.check(JSON.parse(JSON.stringify(big))).map(i => [i.id, i.volts, i.ohm, i.turn, i.hz]), big.map(i => [i.id, i.volts, i.ohm, i.turn, i.hz]), 'megohms, megahertz and a supply turned down to 0 V come back as they were');
 });
 test('Guided builds: the finished circuit passes, wrong ones do not', (ok, eq) => {
   const rows = [], wrong = {

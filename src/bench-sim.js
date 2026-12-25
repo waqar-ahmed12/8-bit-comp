@@ -255,7 +255,7 @@ class Bench {
   constructor({ seed = 1, damage = true, noise = true } = {}) {
     this.t = 0; this.last = 0; this.rnd = random(seed); this.damage = damage; this.noisy = noise;
     this.parts = new Map(); this.queue = new Queue(); this.nets = new Map(); this.V = new Float64Array(0); this.meter = null; this.watch = null;
-    this.groups = []; this.copies = new Map(); this.changes = 0; this.events = 0; this.died = []; this.items = []; this.supplies = []; this.chips = []; this.els = []; this.moving = new Set(); this.build = 0;
+    this.groups = []; this.copies = new Map(); this.changes = 0; this.events = 0; this.died = []; this.items = []; this.supplies = []; this.chips = []; this.els = []; this.moving = new Set(); this.build = 0; this.what = null;
   }
   // The strip or terminal at a grid point, or null
   at(x, y, place = this.outside) {
@@ -299,6 +299,7 @@ class Bench {
       if (it.t === 'wire') join(n[0], n[1]);
       if (it.t === 'button') { join(n[0], n[2]); join(n[1], n[3]); }              // each pair of legs is one piece of metal
     }
+    const leads = this.meter?.at.map(q => { const k = q && this.at(...q); return k ? node(k) : null; });     // the metal under the two leads of the meter, also where nothing else is plugged in
     const num = new Map(), net = k => { const r = root(k); let i = num.get(r); if (i === undefined) num.set(r, i = num.size); return i; };
     this.nets = new Map(); this.strips = [];
     for (const [key, k] of index) { const i = net(k); this.nets.set(key, i); (this.strips[i] ||= []).push(key); }
@@ -348,7 +349,7 @@ class Bench {
     }
     // The meter is a part, too
     if (this.meter) {
-      const [a, b] = this.meter.at.map(q => q && this.net(...q));
+      const [a, b] = leads.map(k => k === null ? undefined : net(k));
       this.meter.e = a !== undefined && b !== undefined ? el(this.meter.mode === 'ohm' ? 'test' : 'ohm', a, b, null, { r: this.meter.mode === 'amp' ? 0.5 : 1e7 }) : null;
     }
     this.group(N);
@@ -512,7 +513,7 @@ class Bench {
     o.due = -1; this.events++;
     if (o.run) return o.run();
     if (this.of[o.node]) this.flow(this.of[o.node]);
-    this.put(o, o.next); this.changes++; o.n++;
+    this.put(o, o.next); this.changes++; this.what = o; o.n++;
     this.refresh(this.of[o.node]);
   }
   // Let bench time pass, for at most ms milliseconds of real time. Returns the nanoseconds that really passed.
@@ -527,7 +528,7 @@ class Bench {
     this.harvest();
     return this.t - from;
   }
-  // Go to the next change of an output or a contact. False if nothing happens for a second.
+  // Go to the next change of an output or a contact: afterwards this.what is that output (a gate) or that contact. False if nothing happens for a second.
   step() {
     const n = this.changes, end = this.t + 1e9;
     while (this.changes === n && this.queue.top < end) this.tick();
@@ -541,7 +542,7 @@ class Bench {
      A contact does not close cleanly: it bounces for a moment. Returns when it has come to rest. */
   chatter(c, on, t, most = 6.2e6) {
     const long = Math.min(most, -1.5e6 * Math.log(1 - this.rnd())), run = ++c.run, n = 2 * Math.floor(1 + 4 * this.rnd());
-    const set = v => () => { if (c.run !== run || c.on === v) return; if (c.e?.isl) this.flow(c.e.isl); c.on = v; if (c.e) { c.e.on = v; this.changes++; if (c.e.a !== c.e.b) this.refresh(c.e.isl); } };
+    const set = v => () => { if (c.run !== run || c.on === v) return; if (c.e?.isl) this.flow(c.e.isl); c.on = v; if (c.e) { c.e.on = v; this.changes++; this.what = c.e; if (c.e.a !== c.e.b) this.refresh(c.e.isl); } };
     const times = range(n).map(() => t + long * this.rnd()).sort((a, b) => a - b);
     this.plan(t, set(on)); times.forEach((x, i) => this.plan(x, set(i % 2 ? on : !on)));
     return times[n - 1];
@@ -550,6 +551,7 @@ class Bench {
     const p = this.parts.get(id); on = +!!on;
     if (p.pos === on) return this.t;
     p.pos = on;
+    const pre = id.slice(0, id.lastIndexOf('/') + 1), list = pre ? this.copies.get(pre).items : this.items, k = list.findIndex(i => i.id === id); list[k] = { ...list[k], on: !!on };       // so that it stays when the wiring is read again
     if (p.t === 'button') return this.chatter(p.contacts[0], !!on, this.t);
     this.chatter(p.contacts[1 - on], false, this.t, 1.5e6);                       // it first lets go of one side, then reaches the other
     return this.chatter(p.contacts[on], true, this.t + 2e6 + 2e6 * this.rnd());
