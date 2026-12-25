@@ -6,7 +6,7 @@ function benchPart(root) {
   const NS = 'http://www.w3.org/2000/svg', round2 = v => Math.round(v * 2) / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ROWNAME = { 0: 'top +', 1: 'top −', 18: 'bottom +', 19: 'bottom −', 4: 'a', 5: 'b', 6: 'c', 7: 'd', 8: 'e', 11: 'f', 12: 'g', 13: 'h', 14: 'i', 15: 'j' };
   const WIRE = ['red', 'black', 'blue', 'green', 'yellow', 'orange', 'white', 'purple'];
-  const SPEEDS = [['Real time', 1e6], ['10 times slower', 1e5], ['1,000 times slower', 1e3], ['A million times slower: gate delays you can see', 1]];
+  const SPEEDS = [['10 times faster', 1e7], ['Real time', 1e6], ['10 times slower', 1e5], ['1,000 times slower', 1e3], ['A million times slower: gate delays you can see', 1]];
   const TERMINAL = { high: 'HIGH', low: 'LOW', open: 'FLOATING', mid: 'BETWEEN', fight: 'CONFLICT', slow: 'SLOW CLOCK', fast: 'FAST CLOCK', pulse: 'PULSE', latch: 'LATCH' };
 
   /* ---------- State ---------- */
@@ -37,7 +37,7 @@ function benchPart(root) {
     tool('select', 'Select', 'Select, move and flip (V)'), tool('wire', 'Wire', 'Click one hole, then the next (W)'), colorPick, tool('probe', 'Probe', 'Touch a point to read it (P)'), tool('meter', 'Meter', 'Red lead, then black lead (M)'), meterMode,
     button('−', () => zoom(1 / 1.25), { 'aria-label': 'Zoom out' }), button('+', () => zoom(1.25), { 'aria-label': 'Zoom in' }), button('Fit', () => fit(), { title: 'Show everything' }));
   const runB = button('Run', () => setRun(!running), { class: 'main' }), stepB = button('Step', () => stepOnce(), { title: 'Go to the next change of an output or a contact' });
-  const speedPick = h('select', { 'aria-label': 'Speed of bench time', onchange: e => { speed = +e.target.value; pace = 1; } }, SPEEDS.map(([t, v]) => h('option', { value: v, text: t })));
+  const speedPick = h('select', { 'aria-label': 'Speed of bench time', onchange: e => { speed = +e.target.value; pace = 1; } }, SPEEDS.map(([t, v]) => h('option', { value: v, text: t, selected: v === speed })));
   const clockText = h('span', { class: 'b-time' }), slowText = h('span', { class: 'b-slow' });
   const clockBar = h('div', { class: 'bar b-clock' }, runB, stepB, speedPick, clockText, slowText);
   const title = h('h1', { text: 'Open bench' }), projName = h('span', { class: 'b-proj' });
@@ -273,7 +273,7 @@ function benchPart(root) {
   function flip(id, on) {
     const it = items.find(i => i.id === id); if (!it) return;
     if (!id.includes('/')) { b.flip(id, on); items = items.map(i => i.id === id ? { ...i, on: !!on } : i); b.items = items; } else b.flip(id, on);
-    if (it.t === 'switch') render();
+    if (it.t === 'switch') draw.get(id)?.g.querySelector('.b-slider')?.setAttribute('x', on ? 1.15 : -0.15);
     if (!running) say2('Bench time is stopped. Press Run or Step to see what happens.');
     save();
   }
@@ -344,7 +344,7 @@ function benchPart(root) {
     }
     if (d.end !== undefined && d.next) { const w = d.next.find(i => i.id === d.id), why = L.fits(d.next.filter(i => i.id !== d.id), [w]); if (why) { say2(why); return render(); } return commit(d.next, true); }
     if (d.bend !== undefined && d.next) return commit(d.next, true);
-    render();
+    if (d.end !== undefined || d.bend !== undefined) render();
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('pointerleave', () => { hover = null; pinout.hidden = true; gGhost.replaceChildren(); });
@@ -578,7 +578,7 @@ function benchPart(root) {
   }
   function unpackPart(id) {
     const it = items.find(i => i.id === id), out = L.unpack(items, { ...it, x: it.x, y: it.y + MODULES[it.t].size[1] + 6 });
-    const dx = 0; let dy = 0; while (L.fits(items, out.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + dx, y + dy]) } : { ...i, y: i.y + dy }))) dy += 4;
+    let dy = 0; for (let k = 0; k < 200 && L.fits(items, out.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x, y + dy]) } : { ...i, y: i.y + dy })); k++) dy += 4;
     const placed = out.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x, y + dy]) } : { ...i, y: i.y + dy });
     commit([...items, ...placed]); select(placed.map(i => i.id)); say2(`The circuit inside ${id} is now on the bench, below it, from real parts. ${id} itself is still there.`);
   }
@@ -693,8 +693,9 @@ function benchPart(root) {
     return { list: L.lay(list), tips: { TIP: spotOf('X2', 'TIP') } };
   }
   let shop = null;
+  const ensure = st => { if (!shop || shop.v !== st.v || shop.pid !== project.id) shopFor(st); };
   function touch(tipName, point) {
-    if (!shop) return; const tipAt = shop.tips[tipName], id = { TIP: 'TW1', RED: 'TW2', GREEN: 'TW3' }[tipName];
+    if (!shop || shop.pid !== project.id) return say2('Put a probe on the bench first, with the button above.'); const tipAt = shop.tips[tipName], id = { TIP: 'TW1', RED: 'TW2', GREEN: 'TW3' }[tipName];
     let next = items.filter(i => i.id !== id);
     const x1 = next.find(i => i.id === 'X1');
     if (point && x1) { const to = legs(x1)[posts(x1).indexOf(TERMINAL[point])]; next = [...next, { id, t: 'wire', color: tipName === 'GREEN' ? 'green' : tipName === 'RED' ? 'red' : 'yellow', p: L.route(next, tipAt, to) }]; }
@@ -703,10 +704,10 @@ function benchPart(root) {
   }
   function probePane() {
     const parts = STEPS.map((st, k) => {
-      const asks = st.asks.map(a => predict({ q: a.q, options: a.options, right: a.right, runLabel: 'Now try it on the bench', run: async () => { if (shop?.v !== st.v) shopFor(st); touch(a.tipWire || 'TIP', a.point); if (a.point === 'pulse') { const it = items.find(i => i.id === 'X2'); if (it) { pressKey('X2/P1', 1); await wait(80); pressKey('X2/P1', 0); } } await wait(900); }, why: a.why }));
+      const asks = st.asks.map(a => predict({ q: a.q, options: a.options, right: a.right, runLabel: 'Now try it on the bench', run: async () => { ensure(st); touch(a.tipWire || 'TIP', a.point); if (a.point === 'pulse') { const it = items.find(i => i.id === 'X2'); if (it) { pressKey('X2/P1', 1); await wait(80); pressKey('X2/P1', 0); } } await wait(900); }, why: a.why }));
       return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: k ? `Version ${k + 1}: ${st.title}` : `Part 1. ${st.title}` })), h('p', { text: st.text }), h('p', { class: 'hint', text: `Parts: ${partsList(st.v)}.` }),
         h('div', { class: 'bar' }, button(st.real ? 'Build it on the bench from real parts' : 'Put it on the bench', () => shopFor(st), { class: 'main' })),
-        h('div', { class: 'b-touch' }, ...st.wires.map(t => h('div', {}, h('b', { text: t === 'TIP' ? 'Touch with the tip:' : `Touch with the ${t.toLowerCase()} wire:` }), h('div', { class: 'choice' }, [...Object.keys(TERMINAL).map(p => button(TERMINAL[p].toLowerCase(), () => { if (shop?.v !== st.v) shopFor(st); touch(t, p); })), button('nothing', () => { if (shop?.v !== st.v) shopFor(st); touch(t, null); })])))),
+        h('div', { class: 'b-touch' }, ...st.wires.map(t => h('div', {}, h('b', { text: t === 'TIP' ? 'Touch with the tip:' : `Touch with the ${t.toLowerCase()} wire:` }), h('div', { class: 'choice' }, [...Object.keys(TERMINAL).map(p => button(TERMINAL[p].toLowerCase(), () => { ensure(st); touch(t, p); })), button('nothing', () => { ensure(st); touch(t, null); })])))),
         ...asks);
     });
     panes.probe.replaceChildren(h('p', { text: 'Your probe, then five improvements, one problem and one fix at a time. Guess first, then try it on the bench.' }),
@@ -716,7 +717,7 @@ function benchPart(root) {
     const { list, tips } = workshopItems(st.v, st.real);
     const name = st.real ? 'Probe workshop: your probe' : `Probe workshop: ${st.v}`, was = projects().find(p => p.name === name);
     if (was) { saveNow(); start(was, list); } else newProject(name, list);
-    shop = { v: st.v, tips }; setRun(true);
+    shop = { v: st.v, tips, pid: project.id }; setRun(true);
     say2(st.real ? 'Your probe is on the bench, built from real parts, with the box of test points above it.' : `${st.v} is on the bench, below the box of test points.`);
   }
 

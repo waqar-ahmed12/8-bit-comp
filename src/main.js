@@ -91,6 +91,7 @@ $('#sourcelist').append(...[
   ['https://docs.silabs.com/bluetooth/latest/bluetooth-fundamentals-advertising-scanning/advertising-data-basics', 'Silicon Labs: advertising data', 'how the name is packed'],
   ['https://en.wikipedia.org/wiki/List_of_WLAN_channels', 'Wikipedia: list of WLAN channels', 'centre frequencies of Wi-Fi 1, 6 and 11'],
   ['https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.1238-0-199705-S!!PDF-E.pdf', 'Recommendation ITU-R P.1238 (PDF)', 'how a radio signal gets weaker indoors'],
+  ...Object.values(BenchSim.CHIPS).filter(c => c.sheet).map(c => [c.sheet, `${c.name} datasheet (PDF)`, `pins, truth table and voltages of the ${c.about.toLowerCase()} on the open bench`]),
 ].map(([url, name, what]) => h('li', { html: cite(url, name) + ': ' + what })));
 
 /* ---------- Moving between the parts ---------- */
