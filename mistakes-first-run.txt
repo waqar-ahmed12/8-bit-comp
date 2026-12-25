@@ -1,0 +1,70 @@
+ok    Mistake: LED straight on 5 V, no resistor  (4 checks, 36 ms)
+      mA: 267.22; seconds until dead: 0.9; mA afterwards: 0; the supply survives: 1
+ok    Mistake: LED the wrong way round  (3 checks, 2 ms)
+      mA: 0; degrees: 25; dead: 0
+ok    Mistake: Both legs of the LED in one row of five  (2 checks, 1 ms)
+      mA through the LED: 0; mA through the resistor: 22.72
+ok    Mistake: Both legs of the resistor in one row of five  (2 checks, 1 ms)
+      seconds until dead: 0.9; resistor degrees: 25
+FAIL  Mistake: VCC wire forgotten: volts at U2.1Y (should be high): got -0.12065344120739245, wanted 0 to 0.3
+      U1 output pulls (0 low, 1 high, 2 nothing): 2 (expected 2 to 2)
+      volts between the chips: 1.324 (expected 1.1 to 1.6)
+      U2 reads high: 1 (expected 1 to 1)
+      volts at U2.1Y (should be high): -0.121 (expected 0 to 0.3)
+ok    Mistake: GND wire forgotten  (4 checks, 8 ms)
+      GND pin, input low: volts: 0.38; 1Y high as it should be: volts: 3.85; GND pin, input high: volts: 4.95; LED mA (should be about 12): 0
+ok    Mistake: Chip plugged in the wrong way round  (5 checks, 4 ms)
+      amperes: 2; seconds until smoke: 2.04; seconds until dead: 2.68; mA afterwards: 0; the supply survives: 1
+ok    Mistake: Input of an AND gate left open  (3 checks, 10 ms)
+      volts at the open pin: 1.26; dropouts in 20 s: 30; % of the light: 100
+ok    Mistake: Input of an OR gate left open  (2 checks, 2 ms)
+      lit with the other input low: 1; lit with the other input high: 1
+ok    Mistake: Two outputs joined, one high and one low  (5 checks, 3 ms)
+      volts: 0.84; mA: 28.14; 3A reads low: 0; degrees: 32.88; dead: 0
+ok    Mistake: 74LS02 wired like the other gate chips (inputs 1 and 2, output 3)  (5 checks, 4 ms)
+      lit with 0 0: 0; lit with 1 0: 0; lit with 0 1: 0; lit with 1 1: 0; mA into pin 1: 58.62
+ok    Mistake: Pull-down resistor much too large (10 kilo-ohms)  (4 checks, 2 ms)
+      volts with 10 k: 1.12; reads high: 1; volts with 1 k: 0.2; reads high with 1 k: 0
+FAIL  Mistake: Output wired straight to ground: volts: got -0.01145026561347521, wanted 0 to 0.01
+      volts: -0.011 (expected 0 to 0.01)
+      mA out of the pin: 36.48 (expected 30 to 42)
+      LED lit: 0 (expected 0 to 0)
+      dead: 0 (expected 0 to 0)
+ok    Mistake: + and - rail joined by a wire  (5 checks, 2 ms)
+      amperes: 2; volts: 0; LED lit: 0; seconds until smoke: 4.45; seconds until dead: 7.85
+ok    Mistake: LED on a gate output without a resistor  (3 checks, 2 ms)
+      mA: 16.69; volts at the output: 1.97; dead: 0
+FAIL  Mistake: Ground taken from a rail that is not connected to the supply: GND pin: volts: got 2.4861179232616473, wanted 3 to 5
+      GND pin: volts: 2.486 (expected 3 to 5)
+      LED lit: 1 (expected 0 to 0)
+ok    Mistake: One output drives 40 inputs (the datasheet promises 20)  (3 checks, 6 ms)
+      volts: 0.35; mA: 8.56; inputs that read it wrongly: 0
+FAIL  Mistake: One output drives 240 inputs: inputs that read it wrongly, of 240: got 104, wanted 121 to 240
+      volts: 1.02 (expected 1 to 1.35)
+      mA: 37.887 (expected 33 to 50)
+      inputs that read it wrongly, of 240: 104 (expected 121 to 240)
+ok    Mistake: Input wire one hole too far, on the output pin  (4 checks, 3 ms)
+      A 0 B 0: lit (OR would give 0): 0; A 1 B 0: lit (OR would give 1): 0; A 0 B 1: lit (OR would give 1): 1; A 1 B 1: lit (OR would give 1): 1
+ok    Mistake: SR latch: both buttons released together  (121 checks, 142 ms)
+      both outputs low while pressed: 1; outputs opposite afterwards: 1; times the first side won, of 60: 30
+ok    Mistake: 74LS32 in place of the 74LS86 in a half adder (same pins)  (4 checks, 6 ms)
+      0 + 0: 0; 1 + 0: 1; 0 + 1: 1; 1 + 1: 3
+FAIL  Mistake: Carry wire missing in a 2-bit adder: of these exactly 2 too large: got 10, wanted 12 to 12
+      wrong sums of 16: 12 (expected 12 to 12)
+      of these exactly 2 too large: 10 (expected 12 to 12)
+ok    Mistake: 12 V instead of 5 V  (2 checks, 2 ms)
+      amperes: 0.87; seconds until dead: 2.14
+ok    Mistake: Button turned by a quarter  (2 checks, 1 ms)
+      mA without pressing: 13.88; mA while pressed: 13.88
+ok    Mistake: Counting on a button to switch once  (3 checks, 11 ms)
+      fewest changes per press: 3; most changes per press: 9; longest bouncing, ms: 5.94
+ok    Mistake: Resistor far too small (22 ohm across 5 V)  (5 checks, 2 ms)
+      mA: 226.52; seconds until smoke: 4.45; seconds until dead: 9.4; 47 ohm: degrees: 204.95; 47 ohm: dead: 0
+ok    Mistake: Three inverters in a ring  (2 checks, 210 ms)
+      million swings per second: 16.37; mA through the LED, average: 2.88
+ok    Mistake: Chip not across the gap: both rows of pins in one half  (2 checks, 1 ms)
+      amperes: 2; volts left: 0.2
+ok    Mistake: Switch with its low side left open  (2 checks, 1 ms)
+      reads high, switch down: 1; reads high, switch up: 1
+
+5 failed.

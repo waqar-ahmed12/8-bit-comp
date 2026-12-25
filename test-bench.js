@@ -1,0 +1,324 @@
+'use strict';
+/* node test-bench.js        every check behind the open bench. Exits with code 1 if anything fails.
+   node test-bench.js speed  only the speed table */
+const fs = require('fs'), S = require('./src/bench-sim.js');
+globalThis.defineChip = S.defineChip; globalThis.defineModule = S.defineModule; globalThis.BenchSim = S;
+for (const f of fs.readdirSync(__dirname + '/src/chips')) if (f.endsWith('.js')) require('./src/chips/' + f);
+const H = globalThis.BenchHelp = require('./src/bench-help.js'), mistakes = require('./mistakes.js'), PROBES = require('./src/probes.js'), wanted = require('./probe-expect.js');
+const { Bench, CHIPS, legs, strip, holes, random } = S, { lab, parse } = H, { POWER, SWITCHES, chip } = mistakes;
+const range = n => Array.from({ length: n }, (_, i) => i), num = n => n.toLocaleString('en');
+let failed = 0;
+const only = process.argv[2];
+function test(name, fn) {
+  if (only && !name.toLowerCase().includes(only)) return;
+  const t = Date.now(); let n = 0;
+  const ok = (cond, msg) => { n++; if (!cond) throw Error(msg || 'check failed'); };
+  const eq = (got, want, msg) => ok(JSON.stringify(got) === JSON.stringify(want), `${msg || ''} got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+  const near = (got, lo, hi, msg) => ok(got >= lo && got <= hi, `${msg}: got ${got}, wanted ${lo} to ${hi}`);
+  try { const more = fn(ok, eq, near); console.log(`ok    ${name}  (${num(n)} checks, ${Date.now() - t} ms)${more ? '\n' + more : ''}`); }
+  catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}`); if (process.argv[3]) console.log(e.stack); }
+}
+
+/* ---------- The board ---------- */
+test('Board: 830 holes, rows of five, a gap, four rails', (ok, eq) => {
+  const b = { id: 'B1', t: 'board', x: 0, y: 0, n: 63 }, by = {};
+  for (let x = -3; x < 70; x++) for (let y = -3; y < 25; y++) { const k = strip(b, x, y); if (k) (by[k] ||= []).push([x, y]); }
+  const all = Object.values(by);
+  eq(all.reduce((a, l) => a + l.length, 0), 830, 'holes'); eq(all.filter(l => l.length === 5).length, 126, 'rows of five'); eq(all.filter(l => l.length === 50).length, 4, 'rails');
+  for (const k in by) eq(holes(b, k).sort((p, q) => p[0] - q[0] || p[1] - q[1]), by[k].sort((p, q) => p[0] - q[0] || p[1] - q[1]), k);
+  const half = { ...b, n: 30 }; let n = 0; for (let x = 0; x < 30; x++) for (let y = 0; y < 20; y++) n += !!strip(half, x, y); eq(n, 400, 'half board');
+  for (const r of [1, 2, 3]) { const t = { ...b, x: 100, y: 50, r }; for (const k in by) for (const [x, y] of holes(t, k)) eq(strip(t, x, y), k, 'turned board'); }
+});
+
+/* ---------- Finding the voltages ---------- */
+test('Voltages: 300 random resistor networks against a plain solver', (ok, eq, near) => {
+  const rnd = random(5);
+  for (let k = 0; k < 300; k++) {
+    const n = 3 + Math.floor(rnd() * 40), items = [{ id: 'B1', t: 'board', x: 0, y: 0, n: 63 }, { id: 'V1', t: 'supply', x: -6, y: 0, volts: 1 + rnd() * 11, on: true }], net = i => [i, 4];
+    items.push({ id: 'a', t: 'wire', p: [[-6, 0], net(0)] }, { id: 'b', t: 'wire', p: [[-6, 3], net(1)] });
+    const R = []; for (let i = 0; i < 3 * n; i++) { const a = i < n - 1 ? i + 1 : Math.floor(rnd() * n), b = i < n - 1 ? Math.floor(rnd() * (i + 1)) : Math.floor(rnd() * n); if (a !== b) R.push([a, b, 10 ** (1 + 4 * rnd())]); }
+    R.forEach(([a, b, ohm], i) => items.push({ id: 'R' + i, t: 'resistor', ohm, p: [net(a), net(b)] }));
+    const b = new Bench({ damage: false }); b.load(items);
+    // plain Gaussian elimination on the same network; node 1 is 0 V, the supply is E behind 0.05 ohm
+    const A = range(n).map(() => new Float64Array(n + 1)), E = items[1].volts;
+    const add = (p, q, g) => { A[p][p] += g; A[q][q] += g; A[p][q] -= g; A[q][p] -= g; };
+    R.forEach(([p, q, r]) => add(p, q, 1 / r)); A[0][0] += 20; A[0][n] += 20 * E; A[1].fill(0); A[1][1] = 1; for (let i = 0; i < n; i++) if (i !== 1) A[i][1] = 0;
+    for (let i = 0; i < n; i++) { let p = i; for (let j = i; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[p][i])) p = j; [A[i], A[p]] = [A[p], A[i]]; for (let j = 0; j < n; j++) if (j !== i) { const f = A[j][i] / A[i][i]; if (f) for (let m = i; m <= n; m++) A[j][m] -= f * A[i][m]; } }
+    const zero = b.V[b.net(...net(1))];
+    for (let i = 0; i < n; i++) near(b.V[b.net(...net(i))] - zero - A[i][n] / A[i][i], -1e-4, 1e-4, `network ${k} node ${i}`);
+  }
+});
+test('LED and resistor: datasheet voltage, and the current from Ohm\'s law', (ok, eq, near) => {
+  for (const [ohm, mA] of [[100, 28.7], [220, 13.9], [330, 9.4], [470, 6.7], [1000, 3.2], [10000, 0.33]]) {
+    const l = lab(POWER + `resistor R1 ${ohm} T+9 a9\nled D1 red b9 b11\nwire a11 T-11`); l.run(5000);
+    near(l.mA('D1'), mA * 0.97, mA * 1.03, ohm + ' ohm'); ok(!l.dead('D1'), 'survives ' + ohm); near(l.mA('V1'), mA * 0.97, mA * 1.03, 'supply display');
+  }
+  const e = { v0: 1.78, r: 12 }; let v = 1.5; while (S.curve.led(v, e) < 0.01) v += 1e-4; near(v, 1.88, 1.92, 'volts at 10 mA (Kingbright: 1.9)');
+});
+
+/* ---------- Chips ----------
+   Typed from the datasheets, not taken from the chip files: pins of each gate as [inputs, output], and the function table
+   for inputs LL, HL, LH, HH (or L, H). Largest delays in ns: to high, to low. */
+const SHEET = {
+  '74LS00': { gates: [[[1, 2], 3], [[4, 5], 6], [[9, 10], 8], [[12, 13], 11]], table: [1, 1, 1, 0], most: [15, 15] },
+  '74LS02': { gates: [[[2, 3], 1], [[5, 6], 4], [[8, 9], 10], [[11, 12], 13]], table: [1, 0, 0, 0], most: [15, 15] },
+  '74LS04': { gates: [[[1], 2], [[3], 4], [[5], 6], [[9], 8], [[11], 10], [[13], 12]], table: [1, 0], most: [15, 15] },
+  '74LS08': { gates: [[[1, 2], 3], [[4, 5], 6], [[9, 10], 8], [[12, 13], 11]], table: [0, 0, 0, 1], most: [15, 20] },
+  '74LS32': { gates: [[[1, 2], 3], [[4, 5], 6], [[9, 10], 8], [[12, 13], 11]], table: [0, 1, 1, 1], most: [22, 22] },
+  '74LS86': { gates: [[[1, 2], 3], [[4, 5], 6], [[9, 10], 8], [[12, 13], 11]], table: [0, 1, 1, 0], most: [30, 22] },
+};
+// A chip in the middle of a board, every input on a switch of its own: the switches sit on a second board
+function bed(name, state) {
+  const it = { id: 'U1', t: name, x: 9, y: 11, r: 0 }, at = legs(it), n = at.length, ins = SHEET[name].gates.flatMap(g => g[0]);
+  const items = parse(POWER).concat({ id: 'B2', t: 'board', x: 0, y: 21, n: 63 }, it);
+  const far = ([x, y]) => [x, y < 10 ? 4 : 15];                                // the free end of the row a pin is in
+  const w = (a, b) => items.push({ id: 'X' + items.length, t: 'wire', p: [a, b] });
+  w(far(at[n - 1]), [9, 0]); w(far(at[n / 2 - 1]), [15, 19]); w([5, 18], [5, 21]); w([5, 19], [5, 22]);
+  ins.forEach((pin, k) => { const x = 4 * k + 2; items.push({ id: 'S' + pin, t: 'switch', x, y: 27, on: state >> k & 1 }); w([x + 1, 25], far(at[pin - 1])); w([x, 25], [6 * k + 2, 22]); w([x + 2, 25], [6 * k + 4, 21]); });
+  return { items, ins, at };
+}
+test('Every chip: all input combinations against the function table in the datasheet', (ok, eq, near) => {
+  eq(Object.keys(CHIPS).filter(c => c.startsWith('74')).sort(), Object.keys(SHEET).sort(), 'every logic chip has a table here');
+  let rows = 0;
+  for (const name in SHEET) {
+    const d = SHEET[name], { items, ins, at } = bed(name, 0), b = new Bench({ noise: false }); b.load(items); b.run(1e6);
+    const total = 1 << ins.length, order = range(total).map(k => k ^ k >> 1);     // Gray code: one switch at a time
+    let was = 0;
+    for (const s of [...order, ...range(total)]) {                                // and in counting order: many at a time
+      ins.forEach((pin, k) => { if ((s ^ was) >> k & 1) b.flip('S' + pin, s >> k & 1); }); was = s; b.run(2e7); rows++;
+      for (const [from, to] of d.gates) {
+        const want = d.table[from.reduce((r, pin, i) => r | (s >> ins.indexOf(pin) & 1) << i, 0)], v = b.V[b.net(...at[to - 1])];
+        ok(want ? v >= 2.7 : v <= 0.4, `${name} pin ${to}, inputs ${s.toString(2)}: ${v.toFixed(2)} V, wanted ${want ? 'high' : 'low'}`);
+      }
+    }
+  }
+  return `      ${num(rows)} input combinations on ${Object.keys(SHEET).length} chips; high is at least 2.7 V, low at most 0.4 V`;
+});
+test('Delays stay below the largest value in the datasheet and spread around the typical one', (ok, eq, near) => {
+  for (const name in SHEET) for (let k = 0; k < 40; k++) {
+    const p = new Bench(); p.load([{ id: 'U' + k, t: name, x: 0, y: 0 }]);
+    for (const g of p.parts.get('U' + k).gates) { const [up, down] = CHIPS[name].delay; near(g.ns[1] * 1.02, up * 0.8, SHEET[name].most[0], name + ' to high'); near(g.ns[0] * 1.02, down * 0.8, SHEET[name].most[1], name + ' to low'); }
+  }
+});
+test('Voltages and currents of an LS gate against the datasheet', (ok, eq, near) => {
+  const gate = (more, volts = 5) => { const l = lab(chip('74LS04').replace('V1 5', 'V1 ' + volts) + more, { noise: false }); l.run(10); return l; };
+  let l = gate('wire j10 B+10\nresistor R1 1190 i11 B+12'); near(l.pin('U1.1Y'), 3.9, 4.1, 'mA'); near(l.volt('U1.1Y'), 0.22, 0.28, 'low at 4 mA (typ. 0.25)');
+  l = gate('wire j10 B+10\nresistor R1 581 i11 B+12'); near(l.pin('U1.1Y'), 7.8, 8.2, 'mA'); near(l.volt('U1.1Y'), 0.32, 0.38, 'low at 8 mA (typ. 0.35)');
+  l = gate('wire j10 B-10\nresistor R1 8400 i11 B-11', 4.75); near(-l.pin('U1.1Y'), 0.38, 0.42, 'mA'); near(l.volt('U1.1Y'), 3.3, 3.5, 'high at 0.4 mA and 4.75 V (typ. 3.4)');
+  l = gate('wire j10 B-10\nwire j11 B-11', 5.25); near(-l.pin('U1.1Y'), 20, 100, 'mA when shorted (20 to 100)');
+  l = gate('resistor R1 1900 j10 B-10', 5.25); near(l.volt('U1.1A'), 0.3, 0.5, 'input held near 0.4 V'); near(-l.pin('U1.1A'), 0.15, 0.4, 'mA out of a low input (max. 0.4)');
+  l = gate('resistor R1 100000 j10 B+10', 5.25); near(l.pin('U1.1A') * 1000, 0, 20, 'microamperes into a high input (max. 20)');
+  l = gate(''); near(l.volt('U1.1A'), 1.1, 1.5, 'open input (about 1.1 to 1.4)');
+  l = gate('wire j10 B-10\nwire j12 B-12\nwire j14 B-15\nwire a11 T-11\nwire a13 T-13\nwire a15 T-15', 5.25); near(l.mA('V1'), 1.2, 5, 'mA supply, outputs high (typ. 1.2 + inputs)');
+  for (const v of [3, 3.4, 3.7, 4.5]) { l = gate('wire j10 B-10', v); eq(l.part('U1').live, v > 3.5, v + ' V supply'); }
+});
+test('A new chip needs one data file and nothing else', (ok, eq) => {
+  S.defineChip({ name: 'TEST10', about: 'Three gates with three inputs', pins: '1A 1B 2A 2B 2C 2Y GND 3Y 3A 3B 3C 1Y 1C VCC', logic: '1Y = NAND(1A, 1B, 1C)\n2Y = XOR(2A, 2B, 2C)\n3Y = NOR(3A, 3B, 3C)', delay: [9, 10], supply: [0.6, 1.8], sheet: 'https://example.com' });
+  for (let s = 0; s < 512; s++) {
+    const it = { id: 'U1', t: 'TEST10', x: 9, y: 11 }, at = legs(it), items = parse(POWER).concat(it), w = (a, b) => items.push({ id: 'X' + items.length, t: 'wire', p: [a, b] }), far = ([x, y]) => [x, y < 10 ? 4 : 15];
+    w(far(at[13]), [9, 0]); w(far(at[6]), [15, 19]); [0, 1, 12, 2, 3, 4, 8, 9, 10].forEach((pin, k) => w(far(at[pin]), s >> k & 1 ? [2 + k % 5, 0] : [2 + k % 5, 1]));
+    const b = new Bench({ noise: false }); b.load(items); b.run(1e4);
+    const c = k => [0, 1, 2].reduce((n, i) => n + (s >> 3 * k + i & 1), 0);
+    eq([11, 5, 7].map(p => +(b.V[b.net(...at[p])] > 2)), [+(c(0) < 3), c(1) % 2, +(c(2) === 0)], 'inputs ' + s);
+  }
+  delete CHIPS.TEST10;
+  for (const [change, why] of [[{ logic: '1Y = NAND(1A, 9Z)' }, 'no pin called 9Z'], [{ logic: '1Y = MAYBE(1A)' }, 'unknown gate'], [{ pins: '1A 1Y GND' }, 'even number'], [{ logic: '1Y NAND 1A' }, 'cannot read']]) {
+    let m = ''; try { S.defineChip({ name: 'BAD', pins: '1A 1Y GND VCC', logic: '1Y = NOT(1A)', delay: [1, 1], supply: [1, 1], ...change }); } catch (e) { m = e.message; } ok(m.includes(why), `a mistake in the data file is named: ${m}`);
+  }
+});
+
+/* ---------- The other parts, against values worked out by hand ---------- */
+test('Capacitor: charges and empties as the formula says', (ok, eq, near) => {
+  // 5 V, 10 kilo-ohms, 10 microfarads: after 0.1 s at 63.2 %, after 0.2 s at 86.5 %, after 1 s full
+  const l = lab(POWER + 'switch S1 b20 off\nwire a20 T-21\nwire a22 T+22\nresistor R1 10000 a21 a30\ncap C1 10 b30 b32\nwire a32 T-33', { noise: false });
+  l.run(100); near(l.volt('C1.1'), -1e-6, 0.01, 'empty'); l.b.flip('S1', 1); const c = () => l.volt('C1.1') / 5; let from = l.b.t; while (l.mA('R1') < 0.4 && l.b.t - from < 2e7) { l.b.run(1e4); } from = l.b.t;
+  for (const [ms, want] of [[100, 0.632], [100, 0.865], [800, 1]]) { l.run(ms); near(c(), want - 0.012, want + 0.012, `after ${(l.b.t - from) / 1e6} ms`); }
+  const n = l.b.events; l.run(20000); near(l.b.events - n, 0, 200, 'a full capacitor causes no more work');
+  l.b.flip('S1', 0); from = l.b.t; while (l.mA('R1') > -0.4 && l.b.t - from < 2e7) l.b.run(1e4); l.run(100); near(c(), 0.355, 0.381, 'emptied to 36.8 %');
+  // a large one the wrong way round leaks, gets hot and dies; a small one does not care
+  const w = lab(POWER + 'cap C1 10 T-9 T+9\ncap C2 0.1 T-15 T+15'); near(w.until(() => w.dead('C1'), 30), 0.5, 10, 'seconds until the reversed capacitor is dead'); ok(!w.dead('C2'), 'the small one survives');
+});
+test('Capacitor and gates: a pulse of the expected length', (ok, eq, near) => {
+  // C1 (1 microfarad) empties through 1 kilo-ohm at an input: high until 1.12 V are reached. V(t) = 0.22 + 4.78 exp(-t/1ms) -> about 1.7 ms
+  const l = lab(chip('74LS04') + 'button P1 f40\nwire j42 B+42\nwire j40 j30\ncap C1 1 i30 i32\nwire j32 B-33\nresistor R1 1000 g30 g34\nwire j34 B-34\nwire h30 j10', { noise: false });
+  l.run(50); l.b.flip('P1', 1); l.run(30); eq(l.part('U1').ins[0].h, 1, 'pressed'); l.b.flip('P1', 0); let t = l.b.t; l.b.run(7e6); t = l.b.t; ok(!l.part('U1').ins[0].h, 'low after 7 ms');
+  const k = lab(chip('74LS04') + 'switch S1 b40 on\nwire a42 T+42\nwire a41 j30\ncap C1 1 i30 i32\nwire j32 B-33\nresistor R1 1000 g30 g34\nwire j34 B-34\nwire h30 j10', { noise: false });
+  k.run(50); const off = k.b.t; k.b.flip('S1', 0); let open = 0; while (k.part('U1').ins[0].h && k.b.t - off < 2e7) { if (!k.part('S1').contacts[1].on) open ||= k.b.t; else open = 0; k.b.run(2e4); } near((k.b.t - open) / 1e6, 1.4, 2.1, 'ms');
+});
+test('Comparator LM339 against the datasheet', (ok, eq, near) => {
+  const base = `${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\n`;                     // VCC pin 3, GND pin 12
+  let l = lab(base + 'pot RV1 1000 b30 0.4\nwire a30 T-30\nwire a32 T+33\nresistor R1 1000 T+40 a40\nresistor R2 1000 b40 b45\nwire a45 T-45\nwire c31 j14\nwire c40 j13\nresistor R3 1200 j11 B+11', { noise: false });
+  // IN1- (pin 4) at 2.5 V from two resistors, IN1+ (pin 5) from the pot
+  const set = turn => { l.items.find(i => i.id === 'RV1').turn = turn; l.b.load(l.items); l.run(1); return l.volt('U1.OUT1'); };
+  ok(set(0.48) < 0.4 && set(0.52) > 4.9, 'switches between 2.4 and 2.6 V'); let lo = 0.48, hi = 0.52; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (set(m) < 2.5) lo = m; else hi = m; }
+  set(hi); near(Math.abs(l.volt('U1.IN1+') - l.volt('U1.IN1-')) * 1000, 0, 5, 'offset in mV (2 typ., 5 max.)');
+  set(0.3); near(l.pin('U1.OUT1'), 3.9, 4.15, 'mA'); near(l.volt('U1.OUT1') * 1000, 110, 150, 'mV at 4 mA (130 typ.)');
+  l = lab(base + 'wire j13 B-13\nwire a13 T+13\nwire j14 B+14\nwire j10 B+10\nwire j15 B+15\nwire j16 B-16'); l.run(1); near(l.pin('U1.OUT2'), 16, 30, 'mA into an output that is wired to 5 V: more than the 16 mA typ. at 1.5 V');
+  l = lab(base + 'resistor R1 1000000 j13 B-13\nresistor R2 1000000 j14 B-15'); l.run(1); near(-l.pin('U1.IN1-') * 1e6, 20, 30, 'nA out of an input (25 typ.)'); near(l.volt('U1.IN1-') * 1000, 20, 30, 'millivolts at 1 megaohm');
+  // response: 300 ns
+  l = lab(base + 'CLOCK K1 b40 100000\nwire a40 T+40\nwire a42 T-42\nwire a41 j14\nresistor R1 10000 T+30 a30\nresistor R2 4700 b30 b34\nwire a34 T-34\nwire c30 j13\nresistor R3 5100 j11 B+11', { noise: false });
+  l.b.run(2e5); const at = []; let h = l.part('K1').gates[0].out, o = l.part('U1').gates[0].out, edge = 0; while (at.length < 8) { l.b.tick(); const a = l.part('K1').gates[0].out, b = l.part('U1').gates[0].out; if (a !== h) { h = a; edge = l.b.t; } if (b !== o) { o = b; at.push(l.b.t - edge); } } for (const ns of at) near(ns, 240, 360, 'ns');
+  near(l.mA('V1'), 0.8, 14, 'mA'); near(lab(base, { noise: false }).mA('V1'), 0.75, 0.85, 'mA for the chip alone (0.8 typ.)');
+});
+test('Comparator as a clock: the time follows from the resistor and the capacitor', (ok, eq, near) => {
+  // Three equal resistors set the turning points at about 1/3 and 2/3; half a swing lasts R C ln 2: 47 kilo-ohms, 0.1 microfarad -> about 150 swings per second
+  const l = lab(POWER + 'LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 100000 j14 B+15\nresistor R2 100000 i14 i20\nwire j20 B-21\nresistor R3 100000 h14 h11\nresistor R4 47000 g11 g13\ncap C1 0.1 j13 j18\nwire i18 B-18\nresistor R5 4700 j11 B+11', { noise: false });
+  l.run(100); const g = l.part('U1').gates[0], n = g.n, t = l.b.t; let ups = 0, was = g.out; while (l.b.t < t + 1e9) { l.b.tick(); if (g.out !== was) { was = g.out; ups++; } } near(ups / 2, 138, 162, 'swings per second');
+});
+test('Clock module, diode and potentiometer', (ok, eq, near) => {
+  for (const hz of [1, 1000, 1e6]) { const l = lab(POWER + `CLOCK K1 b40 ${hz}\nwire a40 T+40\nwire a42 T-42\nresistor R1 330 a41 a45\nled D1 red b45 b47\nwire a47 T-47`); let n = 0, high = 0; const g = l.part('K1').gates[0]; l.b.run(1e5); const t = l.b.t, end = t + 1e10 / hz; let was = g.out, last = t; while (l.b.t < end) { l.b.tick(); if (was === 1) high += l.b.t - last; last = l.b.t; if (g.out !== was) { was = g.out; n++; } } near(n, 19, 21, hz + ' Hz: changes in ten swings'); near(high / (l.b.t - t), 0.45, 0.55, 'half of the time high'); }
+  const d = lab(POWER + 'diode D1 T+9 a9\nresistor R1 860 b9 b14\nwire a14 T-15\ndiode D2 T-21 a21\nresistor R2 860 b21 b26\nwire a26 T+27'); d.run(10); near(d.mA('D1'), 4.9, 5.1, 'mA'); near(5 - d.volt('D1.2'), 0.62, 0.72, 'volts at 5 mA (0.62 to 0.72)'); near(d.mA('D2'), -0.001, 0.001, 'nothing the wrong way round');
+  // 1 kilo-ohm at 30 %: 1.5 V behind 210 ohms
+  const p = lab(POWER + 'pot RV1 1000 b30 0.3\nwire a30 T-30\nwire a32 T+33'); p.run(1); near(p.volt('RV1.2'), 1.49, 1.51, 'open'); const q = lab(POWER + 'pot RV1 1000 b30 0.3\nwire a30 T-30\nwire a32 T+33\nresistor R1 210 a31 T-36'); q.run(1); near(q.volt('RV1.2'), 0.74, 0.76, 'loaded with 210 ohms');
+});
+test('A part with a circuit inside behaves like the same circuit outside, also two levels deep', (ok, eq, near) => {
+  S.defineModule({ name: 'TESTOR', posts: [['+', 0, 0, 2, 0], ['-', 0, 2, 2, 1], ['A', 0, 4, 9, 14], ['B', 0, 6, 10, 14], ['Y', 6, 4, 11, 14]], items: parse('74LS32 U1 f10\nwire T+4 B+4\nwire T-4 B-4\nwire a10 T+10\nwire j16 B-16') });
+  S.defineModule({ name: 'TESTOR3', posts: [['+', 0, 0, 2, 0], ['-', 0, 2, 2, 1], ['A', 0, 4, 9, 4], ['B', 0, 6, 10, 4], ['C', 0, 8, 11, 4], ['Y', 6, 4, 12, 4]], items: parse('TESTOR X1 -20 0\nTESTOR X2 -20 20').concat([[[-20, 0], [3, 0]], [[-20, 2], [3, 1]], [[-20, 20], [4, 0]], [[-20, 22], [4, 1]], [[-20, 4], [9, 5]], [[-20, 6], [10, 5]], [[-14, 4], [-20, 24]], [[-20, 26], [11, 5]], [[-14, 24], [12, 5]]].map((p, i) => ({ id: 'w' + i, t: 'wire', p }))) });
+  const items = parse(POWER + 'TESTOR3 X1 -30 0').concat([{ id: 'a', t: 'wire', p: [[-30, 0], [8, 0]] }, { id: 'b', t: 'wire', p: [[-30, 2], [8, 1]] }]), put = [['A', -30, 4], ['B', -30, 6], ['C', -30, 8]];
+  for (let s = 0; s < 8; s++) { const b = new Bench(); b.load(items.concat(put.map(([n, x, y], k) => ({ id: 'in' + n, t: 'wire', p: [[x, y], [9 + k, s >> k & 1 ? 0 : 1]] })))); b.run(1e4); eq(+(b.V[b.net(-24, 4)] > 2), +(s > 0), 'inputs ' + s); eq(b.parts.has('X1/X2/U1'), true, 'the inner chip exists'); }
+  // damage inside: a chip in there dies at 12 V, and stays dead
+  const l = lab(items.map(i => i.id === 'V1' ? { ...i, volts: 12 } : i)); near(l.until(() => l.dead('X1/X1/U1')), 1, 6, 'seconds at 12 V'); delete S.MODULES.TESTOR; delete S.MODULES.TESTOR3;
+});
+
+/* ---------- The probe and its improvements: every version at every point ---------- */
+const TERMINAL = { high: 'HIGH', low: 'LOW', open: 'FLOATING', mid: 'BETWEEN', fight: 'CONFLICT', slow: 'SLOW CLOCK', fast: 'FAST CLOCK', pulse: 'PULSE', latch: 'LATCH' };
+// A supply, the box with the points, a probe; every wire of the probe ends at the terminal named here
+function workshop(version, touch = {}, options) {
+  const items = [{ id: 'V1', t: 'supply', x: 0, y: 0, volts: 5, on: true }, { id: 'X1', t: 'TestPoints', x: 10, y: 0, r: 0 }, { id: 'X2', t: version, x: 10, y: 30, r: 0 }];
+  const w = (a, b) => items.push({ id: 'W' + items.length, t: 'wire', p: [a, b] }), spot = (id, name) => { const it = items.find(i => i.id === id); return legs(it)[S.posts(it).indexOf(name)]; };
+  for (const id of ['X1', 'X2']) { w(spot('V1', '+'), spot(id, '+')); w(spot('V1', '-'), spot(id, '-')); }
+  for (const tip in touch) w(spot('X2', tip), spot('X1', TERMINAL[touch[tip]]));
+  const l = lab(items, options); l.at = name => l.b.V[l.b.net(...spot('X1', TERMINAL[name]))]; l.lamp = k => l.mA('X2/' + S.MODULES[version].lamps[k][0]); return l;
+}
+// 1 lit, w weak, 0 dark, b goes on and off, h steady to the eye but really switching.  slow: averages over 50 ms, quick: single moments
+function light(slow, quick) {
+  const all = f => slow.every(f), lit = quick.filter(i => i >= 2.2).length / quick.length;
+  return all(i => i < 0.2) ? '0' : slow.some(i => i < 0.2) ? 'b' : lit > 0.3 && lit < 0.7 && Math.max(...slow) < 1.2 * Math.min(...slow) ? 'h' : all(i => i >= 2.2) ? '1' : all(i => i < 2.2) ? 'w' : '?';
+}
+function reading(version, point) {
+  const tips = version === 'Probe1' ? ['RED', 'GREEN'] : ['TIP'], out = [];
+  for (const [k, tip] of tips.entries()) {
+    const l = workshop(version, point === 'air' ? {} : { [tip]: point }); l.run(400);
+    if (version === 'Probe6') { l.flip('X2/P1', 1); l.flip('X2/P1', 0); l.run(300); }
+    const n = S.MODULES[version].lamps.length, seen = range(n).map(() => []), quick = range(n).map(() => []), rnd = random(3);
+    for (let i = 0; i < 40; i++) { l.run(50); for (let j = 0; j < n; j++) seen[j].push(l.lamp(j)); }
+    for (let i = 0; i < 200; i++) { l.run(rnd() * 0.3); l.b.still(); for (let j = 0; j < n; j++) quick[j].push(l.lamp(j)); }
+    const s = seen.map((list, j) => light(list, quick[j])); out.push(tips.length > 1 ? s[k] : s.join(''));
+  }
+  return out.join('');
+}
+test('Probe: every version at every test point, against the table written beforehand', (ok, eq) => {
+  const points = Object.keys(wanted.points), rows = [], wrong = [];
+  for (const v in wanted.lamps) { const got = points.map(p => reading(v, p)); points.forEach((p, i) => { if (got[i] !== wanted.lamps[v][i]) wrong.push(`${v} at ${p}: ${got[i]} instead of ${wanted.lamps[v][i]}`); }); rows.push('      ' + v + '  ' + got.map((g, i) => (g + (g === wanted.lamps[v][i] ? '' : '!')).padEnd(8)).join('')); }
+  console.log('              ' + points.map(p => p.padEnd(8)).join('') + '\n' + rows.join('\n')); eq(wrong, [], 'not as predicted:');
+});
+test('Probe: how much each version disturbs what it touches', (ok, eq, near) => {
+  const rows = [];
+  for (const v in wanted.load) {
+    const tip = v === 'Probe1' ? ['RED', 'GREEN'] : ['TIP', 'TIP'], [high, latch, sets] = wanted.load[v];
+    const a = workshop(v, { [tip[0]]: 'high' }); a.run(100); const b = workshop(v, { [tip[1]]: 'latch' }); b.run(100); let top = 0; for (let i = 0; i < 20; i++) { b.run(1); top = Math.max(top, b.at('latch')); }
+    const set = b.lit('X1/D1'); rows.push(`      ${v}  HIGH ${a.at('high').toFixed(2)} V  latch input ${top.toFixed(2)} V${set ? ', and the latch has set itself' : ''}`);
+    console.log(rows.at(-1)); near(a.at('high'), high - 0.15, high + 0.15, v + ' at HIGH'); near(top, latch - 0.1, latch + 0.1, v + ' at the latch'); eq(set, sets, v + ' sets the latch');
+  }
+});
+
+test('Probe: where each version switches, how weak a hold it accepts, how short a pulse it catches', (ok, eq, near) => {
+  // The voltage of the BETWEEN point, from the potentiometer. Expected: 0.8 V and 2.0 V as in the datasheet, within the 5 mV of the comparator and 1 % of the resistors
+  const say = [], turnTo = (l, v) => { const items = l.items.map(i => i.id === 'X1' ? { ...i, set: { RV1: { turn: v / 5 } } } : i); l.b.load(items); l.run(200); };
+  for (const [v, k, lo, hi, want] of [['Probe3', 0, 0.9, 1.3, 1.1], ['Probe4', 0, 1.8, 2.2, 1.988], ['Probe4', 1, 0.6, 1, 0.813], ['Probe5', 0, 1.8, 2.2, 1.988], ['Probe5', 1, 0.6, 1, 0.813]]) {
+    const l = workshop(v, { TIP: 'mid' }, { noise: false }); let a = lo, b = hi; const lit = x => { turnTo(l, x); return l.lamp(k) > 1.5; }, up = lit(hi);
+    for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (lit(m) === up) b = m; else a = m; } const at = l.at('mid');
+    near(at, want - 0.06, want + 0.06, `${v} lamp ${k}`); say.push(`      ${v}: ${S.MODULES[v].lamps[k][4]} from ${at.toFixed(2)} V ${up ? 'up' : 'down'}`);
+  }
+  // Held through a resistor: below which resistance does Probe5 still say HIGH or LOW? By hand: its nudge is 1.62 or 3.65 V behind 48.6 kilo-ohms.
+  // To ground: LOW while 3.65 R / (R + 48.6) < 0.8, so up to 13.6 kilo-ohms. To +5 V: HIGH while (1.62 R + 5 * 48.6) / (R + 48.6) > 2, always.
+  const held = (ohm, rail) => { const l = workshop('Probe5', {}), it = l.items.find(i => i.id === 'X2'), tip = legs(it)[2], v = legs(l.items[0])[rail]; l.b.load(l.items.concat({ id: 'R9', t: 'resistor', ohm, p: [v, tip] })); l.run(300); return S.MODULES.Probe5.lamps.map((x, k) => l.lamp(k) > 1.5 ? x[3] : '').join(''); };
+  eq([1000, 10000, 12000].map(r => held(r, 1)), ['L', 'L', 'L'], 'held low'); eq([1000, 10000, 47000].map(r => held(r, 0)), ['H', 'H', 'H'], 'held high'); eq([1e6, 1e7].map(r => held(r, 1)), ['F', 'F'], 'as good as open');
+  return say.join('\n');
+});
+test('Probe: clocks from 1 to 100,000 swings per second, and one single pulse', (ok, eq, near) => {
+  const rows = [], names = S.MODULES.Probe6.lamps.map(x => x[3]);
+  for (const hz of [1, 5, 50, 140, 155, 500, 1e4, 1e5]) {
+    const l = workshop('Probe6', { TIP: 'slow' }), items = l.items.map(i => i.id === 'X1' ? { ...i, set: { K1: { hz } } } : i); l.b.load(items); l.run(1500);
+    const seen = names.map(() => []); for (let i = 0; i < 60; i++) { l.run(50); names.forEach((_, j) => seen[j].push(l.lamp(j))); }
+    const max = seen.map(s => Math.max(...s)); rows.push(`      ${String(hz).padStart(6)} per second: ${names.filter((_, j) => max[j] > 1).join(' ')}`);
+    ok(max[0] > 1 && max[1] > 1 && max[4] > 1 && max[5] > 1, `${hz} per second lights H, L, P and M`); if (![140, 155].includes(hz)) ok(max[3] < 1, `${hz} per second is not taken for a floating wire`);
+  }
+  // One pulse of 30 ns: the memory catches it, and keeps it for a minute
+  const l = workshop('Probe6', { TIP: 'pulse' }); l.b.load(l.items.map(i => i.id === 'X1' ? { ...i, set: { K3: { hz: 0.05 } } } : i)); l.run(500); l.flip('X2/P1', 1); l.flip('X2/P1', 0); l.run(500);
+  ok(l.lamp(5) < 0.2, 'the memory is empty'); let long = 0, highest = 0; const g = l.part('X1/U3').gates[0], end = l.b.t + 12e9; let rise = 0; while (l.b.t < end) { const was = g.out; l.b.tick(); if (g.out !== was) { if (g.out === 1) rise = l.b.t; else if (rise) { long = l.b.t - rise; break; } } }
+  near(long, 20, 40, 'nanoseconds'); l.run(50); ok(l.lamp(4) > 2, 'the pulse lamp flashes'); ok(l.lamp(5) > 2, 'the memory lamp is on'); l.run(400); ok(l.lamp(4) < 0.2, 'the flash is over'); for (let i = 0; i < 10; i++) l.run(1000); ok(l.lamp(5) > 2, 'still remembered');
+  rows.push(`      the pulse was ${long.toFixed(0)} ns long`); return rows.join('\n');
+});
+
+/* ---------- Correct circuits ---------- */
+test('Correct circuits work: half adder, 2-bit adder, latch', (ok, eq) => {
+  let l = lab(mistakes.half('74LS86')); for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { l.flip('S1', a); l.flip('S2', b); eq(l.lit('D1') + 2 * l.lit('D2'), a + b, `${a} + ${b}`); }
+  l = lab(mistakes.adder(true)); for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { mistakes.sum(l, a, b); eq(mistakes.read(l), a + b, `${a} + ${b}`); }
+  l = lab(mistakes.find(m => m.name.startsWith('SR latch')).build); const Q = () => l.volt('U1.2Y') > 2;
+  for (const [p, want] of [['P1', 1], ['P2', 0], ['P2', 0], ['P1', 1], ['P1', 1], ['P2', 0]]) { l.flip(p, 1, 30); eq(+Q(), want, 'pressed'); l.flip(p, 0, 30); l.run(500); eq(+Q(), want, 'kept after letting go'); }
+});
+test('Shortcuts in the simulation agree with solving the whole bench again', (ok, eq, near) => {
+  const rnd = random(9); let most = 0;
+  for (let k = 0; k < 40; k++) {
+    // chips at random, wires at random, right or wrong
+    const items = parse(POWER), names = Object.keys(SHEET); let id = 0;
+    for (let c = 0; c < 6; c++) { const x = 8 + 9 * c; items.push({ id: 'U' + c, t: names[Math.floor(rnd() * names.length)], x, y: 11, r: rnd() < 0.05 ? 2 : 0 }); if (rnd() < 0.9) items.push({ id: 'w' + ++id, t: 'wire', p: [[x, 4], [2 + 6 * c, 0]] }); if (rnd() < 0.9) items.push({ id: 'w' + ++id, t: 'wire', p: [[x + 6, 15], [2 + 6 * c, 19]] }); }
+    for (let i = 0; i < 3; i++) items.push({ id: 'S' + i, t: 'switch', x: 12 + 6 * i, y: 5 }, { id: 'w' + ++id, t: 'wire', p: [[12 + 6 * i, 4], [40 + i, 1]] }, { id: 'w' + ++id, t: 'wire', p: [[14 + 6 * i, 4], [44 + i, 0]] });
+    for (let i = 0; i < 40; i++) { const p = () => [Math.floor(rnd() * 63), [5, 6, 7, 12, 13, 14][Math.floor(rnd() * 6)]]; items.push(rnd() < 0.8 ? { id: 'w' + ++id, t: 'wire', p: [p(), p()] } : rnd() < 0.5 ? { id: 'R' + ++id, t: 'resistor', ohm: 10 ** (2 + 2 * rnd()), p: [p(), p()] } : { id: 'D' + ++id, t: 'led', p: [p(), p()] }); }
+    const b = new Bench({ seed: k, damage: false }); b.load(items);
+    for (let i = 0; i < 12; i++) { b.flip('S' + i % 3, rnd() < 0.5); b.run(2e6 + 2e6 * rnd(), 25); const v = Float64Array.from(b.V); b.solveAll(); for (let n = 0; n < v.length; n++) most = Math.max(most, Math.abs(v[n] - b.V[n])); }
+  }
+  near(most * 1000, 0, 60, 'largest difference in millivolts');
+  return `      largest difference ${(most * 1000).toFixed(1)} millivolts`;
+});
+
+/* ---------- Speed ----------
+   Every chip is a 74LS04 with a ring of three gates and three gates that feed themselves, so nothing ever rests: the hardest case, as all gates change all the time. */
+const busy = n => { const items = []; for (let k = 0; k < n; k++) { const board = Math.floor(k / 7), x = 1 + 8 * (k % 7), y = 21 * board, w = (a, b) => items.push({ id: `w${items.length}`, t: 'wire', p: [a, b] });
+  if (k % 7 === 0) { items.push({ id: 'B' + board, t: 'board', x: 0, y, n: 63 }, board ? null : { id: 'V1', t: 'supply', x: -6, y: 0, on: true }); w(board ? [62 - 2, y - 3] : [-6, 0], [2, y]); w(board ? [62 - 2, y - 2] : [-6, 3], [2, y + 1]); w([3, y], [3, y + 18]); w([3, y + 1], [3, y + 19]); }
+  items.push({ id: 'U' + k, t: '74LS04', x, y: y + 11 }); const rail = c => S.railHole(63, c) ? c : c + 1;
+  w([x, y + 4], [rail(x + 1), y]); w([x + 6, y + 15], [rail(x + 5), y + 19]); for (const [a, b] of [[1, 2], [3, 4], [5, 0]]) w([x + a, y + 12], [x + b, y + 13]); for (const [a, b] of [[1, 2], [3, 4], [5, 6]]) w([x + a, y + 6], [x + b, y + 7]); }
+  return items.filter(Boolean); };
+test('Speed with 10, 50 and 200 chips', (ok, eq, near) => {
+  const rows = [10, 50, 200].map(n => {
+    const items = busy(n), b = new Bench(); for (let k = 0; k < 5; k++) new Bench().load(items);
+    b.load(items); let t = performance.now(); for (let k = 0; k < 10; k++) b.load(items); const wire = (performance.now() - t) / 10;
+    b.run(2000); const from = b.changes, at = b.t; t = performance.now(); while (performance.now() - t < 700) b.run(1e9, 8); const s = (performance.now() - t) / 1000, c = b.changes - from;
+    ok(b.chips.every(p => p.live), 'all chips have power'); near(c / (b.t - at) / n / 4, 0.095, 0.115, 'changes per nanosecond and gate loop');
+    return [n, b.V.length, wire, c / s];
+  });
+  return rows.map(([n, nets, wire, c]) => `      ${n} chips, ${nets} nets: a change in the wiring takes ${wire.toFixed(1)} ms; ${num(Math.round(c / 1e4) * 1e4)} gate changes per second`).join('\n');
+});
+
+/* ---------- Wrong wiring ---------- */
+for (const m of mistakes) test('Mistake: ' + m.name, (ok, eq, near) => {
+  const all = [], out = []; let miss = null;
+  for (let k = 1; k <= (m.tries || 1); k++) { const rows = m.see(lab(m.build, { seed: k }), all); if (k === (m.tries || 1)) out.push(...rows); for (const [what, got, lo, hi] of rows) try { near(+got, lo - 1e-6, hi + 1e-6, what); } catch (e) { miss ||= e; } }
+  if (miss) throw Error(miss.message + '\n      ' + out.map(([w, g, lo, hi]) => `${w}: ${+(+g).toFixed(3)} (expected ${lo} to ${hi})`).join('\n      '));
+  return '      ' + out.map(([w, g]) => `${w}: ${+(+g).toFixed(2)}`).join('; ') + (m.found ? '\n      (first prediction was wrong, see mistakes.js)' : '');
+});
+
+/* ---------- Help: hints, explanations, guided builds ---------- */
+test('"Why isn\'t it working?" finds each mistake first or second, and stays quiet about correct circuits', (ok, eq) => {
+  let quiet = 0;
+  for (const m of mistakes) { const l = lab(m.build); l.b.run(3e8, 300); const w = H.why(l.b); if (m.why) ok(w.slice(0, 2).some(f => m.why.test(f.cause)), `${m.name}: found ${JSON.stringify(w.map(f => f.cause))}`); else { quiet++; eq(w, [], m.name); } ok(w.every(f => f.hint && !/\{/.test(f.hint)), 'a hint names no part'); }
+  for (const t of [mistakes.half('74LS86'), mistakes.adder(true), ...H.GUIDES.map(g => g.finished)]) { const l = lab(t); for (let k = 0; k < 4; k++) { l.run(300); eq(H.why(l.b), [], 'correct circuit'); for (const id of l.ids('switch')) l.flip(id, k & 1); } }
+  return `      ${mistakes.length - quiet} mistakes found; ${quiet} have no wrong wire (chance, bounce, wrong type of chip) and get no finding`;
+});
+test('Guided builds: the finished circuit passes, wrong ones do not', (ok, eq) => {
+  const rows = [], wrong = {
+    led: [['no resistor', t => t.replace(/resistor.*/, 'wire T+15 a15')], ['LED reversed', t => t.replace('c15 c18', 'c18 c15')], ['100 kilo-ohms', t => t.replace('330', '100000')], ['22 ohms', t => t.replace('330', '22')], ['no way back', t => t.replace('wire a18 T-18 black', '')]],
+    or: [['74LS08 instead', t => t.replace('74LS32', '74LS08')], ['74LS86 instead', t => t.replace('74LS32', '74LS86')], ['one input open', t => t.replace('wire e29 g11 blue', '')], ['no ground', t => t.replace('wire j16 B-16 black', '')], ['LED from an input', t => t.replace('h12 h18', 'h11 h18')], ['LED reversed', t => t.replace('g18 g20', 'g20 g18')], ['no supply', t => t.replace('wire a10 T+10 red', '')]],
+    latch: [['one feedback wire missing', t => t.replace('wire g10 g15 yellow', '')], ['wired like a 74LS32', t => t.replace('74LS02', '74LS32')], ['no ground', t => t.replace('wire j16 B-17 black', '')], ['pull-down missing', t => t.replace('resistor R1 1000 g12 B-12', '')], ['pull-downs of 10 kilo-ohms', t => t.replace(/ 1000 /g, ' 10000 ')], ['only an LED and a button', t => t.replace('74LS02 U1 f10', '').replace('wire h38 h14', 'wire h38 h13')]],
+  };
+  for (const g of H.GUIDES) {
+    const r = g.check(parse(g.finished)); ok(r.ok, `${g.id}: ${r.text}`); rows.push(`      ${g.title}: ${r.text}`);
+    for (const [what, change] of wrong[g.id]) { const t = change(g.finished); ok(t !== g.finished, 'the change is a change: ' + what); const q = g.check(parse(t)); ok(!q.ok, `${g.id} with ${what} should fail`); rows.push(`        ${what}: ${q.text}${q.table?.table ? ' ' + q.table.table.map(x => x.got ?? '?').join('') : ''}`); }
+    ok(!g.check([]).ok && !g.check(parse('supply V1 5')).ok, g.id + ' fails on an empty bench');
+  }
+  return rows.join('\n').replace(/[{}]/g, '');
+});
+
+console.log(failed ? `\n${failed} failed.` : '\nAll passed.');
+process.exitCode = failed ? 1 : 0;

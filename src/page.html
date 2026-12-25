@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>8-bit computer and Bluetooth simulator</title>
+<meta name="claude:search" content="An interactive simulator that builds a working 8-bit computer from single logic gates, one module at a time, with a clock you can slow down to single steps, on a flat board or in 3D. It then follows one byte from the computer through a Bluetooth Low Energy packet, checksum and radio wave to a second device, with distance and Wi-Fi in the way.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*css*/
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header>
+  <a class="brand" href="#start">Gates to Bluetooth</a>
+  <nav aria-label="Parts, in the suggested order"></nav>
+</header>
+<main id="main" tabindex="-1">
+  <section id="v-start" class="view" hidden></section>
+  <section id="v-electronics" class="view" hidden></section>
+  <section id="v-gates" class="view" hidden></section>
+  <section id="v-computer" class="view" hidden>
+    <div class="bench">
+      <div class="panel boardpanel">
+        <div class="head"><button type="button" class="back" hidden>Back to the board</button><h1>The 8-bit computer</h1><div class="viewswitch"></div></div>
+        <div class="stage"></div>
+      </div>
+      <div class="deckslot panel"></div>
+      <aside class="side panel" aria-label="Guide, program and faults"></aside>
+    </div>
+  </section>
+  <section id="v-bluetooth" class="view" hidden></section>
+  <section id="v-notes" class="view" hidden>
+    <article class="panel notes">
+      <h1>Notes</h1>
+      <p class="jump"><a href="#words">Words</a> <a href="#simplified">What is simplified</a> <a href="#choices">Choices and assumptions</a> <a href="#checked">What was checked</a> <a href="#sources">Sources</a></p>
+
+      <h2 id="n-real">How real is it?</h2>
+      <p>The whole 8-bit computer runs on 1,499 simulated gates, also at full speed. There is no faster stand-in behind the board. Every light, wire and number on the page is read from those gates. A second, much shorter model of the computer exists only in the tests: both must agree after every half clock tick.</p>
+      <p>The radio link builds real packets, turns them into a frequency curve, adds noise, and reads the bits back from the noisy curve. Whether a packet arrives is decided there, not by a dice roll.</p>
+
+      <h2 id="n-words">Words</h2>
+      <dl class="glossary" id="wordlist"></dl>
+
+      <h2 id="n-simplified">What is simplified</h2>
+      <h3>Electronics</h3>
+      <ul>
+        <li>The LED always keeps exactly 2 V, and it burns out at once above 30 mA. Real ones keep 1.8 to 3.3 V, depending on the colour, and may survive a moment.</li>
+        <li>The transistor needs 0.7 V at its base, passes on 100 times the base current, and keeps 0.2 V when it is fully on. It switches without any delay.</li>
+      </ul>
+      <h3>Gates and computer</h3>
+      <ul>
+        <li>Every gate takes the same time, one gate delay. Wires take no time.</li>
+        <li>A wire that nobody drives, or that two outputs fight over, is read as 0. In real life the value would be uncertain, and a fight is a short circuit.</li>
+        <li>The reset wire of the flip-flops is not drawn. The gate drawings show one bit at a time; the other bits look the same.</li>
+        <li>Not built from gates: the part that makes the clock swing, the part that turns a byte into decimal digits, and the way the page writes a program into RAM.</li>
+      </ul>
+      <h3>Bluetooth</h3>
+      <ul>
+        <li>Only the basic radio mode with 1 million bits per second. No pairing and no encryption.</li>
+        <li>After connecting, real devices first ask each other what they offer, and the second device switches the notifications on. Here they start at once.</li>
+        <li>The receiver knows when each bit starts. A real one works that out from the preamble. Clocks do not drift, and the pause of 150 microseconds between two packets is not shown.</li>
+        <li>Noise is purely random. There are no walls, echoes or people. Antennas send equally in all directions.</li>
+        <li>Wi-Fi is treated as noise over 20 MHz. For each packet it is either on the whole time or off.</li>
+        <li>The computer advertises exactly every 100 milliseconds. The specification adds a random delay of up to 10 milliseconds, so that two devices do not collide again and again.</li>
+        <li>"Avoid bad channels" removes a channel after one failure through Wi-Fi, on both sides at once, and never takes it back. Real devices collect statistics. The device that asked for the connection then announces a new list and the moment from which it counts.</li>
+        <li>The computer is always the <em>peripheral</em>: it advertises, and it speaks only when it is called. The second device is the <em>central</em>.</li>
+      </ul>
+
+      <h3>3D views</h3>
+      <ul>
+        <li>The flat board is the main view. The 3D views read the same simulation. The only thing you change in them is where the devices and the router stand.</li>
+        <li>One chip stands for a group of gates; its label says which. The wires from the instruction register, the step counter and the flags to the control logic are left out, as on the flat board.</li>
+        <li>The devices in the room are drawn much larger than they are. Real waves of this kind are only 12 centimetres long and cross the room millions of times faster.</li>
+        <li>A packet needs a signal about 14 dB above the noise: that is measured in this simulation, not taken from the specification. At 14 dB, 3 of 100 packets still fail; at 10 dB, more than half.</li>
+        <li>The program that draws 3D (Three.js 0.147) comes from cdn.jsdelivr.net, and only when you open a 3D view.</li>
+      </ul>
+
+      <h2 id="n-choices">Choices and assumptions</h2>
+      <ul>
+        <li><b>Instruction codes.</b> NOP 0, LDA 1, ADD 2, SUB 3, STA 4, LDI 5, JMP 6, JC 7, JZ 8, OUT 14, HLT 15. The upper half of a byte is the instruction, the lower half an address or a number from 0 to 15.</li>
+        <li><b>Clock.</b> Registers store when the clock goes up. The step counter moves when it goes down, so the control signals are ready in time. An instruction ends right after its last step, so it takes 3 to 5 ticks.</li>
+        <li><b>Flags.</b> Only ADD and SUB change them. After SUB, carry 1 means that A was not smaller.</li>
+        <li><b>Assumed for the radio.</b> Both devices send with 0 dBm (1 milliwatt), the router with 20 dBm (100 milliwatts). The receiver adds 6 dB of noise, which gives −108 dBm in 1 MHz. The two devices meet every 30 milliseconds. A connection counts as lost after 1 second of silence. The name "8BIT" and the handle number 16 are made up.</li>
+        <li><b>Assumed for distance.</b> The ITU formula with the value for offices (30). The document gives it for 1.8 to 2 GHz; here it is used at 2.4 GHz.</li>
+      </ul>
+
+      <h2 id="n-checked">What was checked</h2>
+      <ul>
+        <li><b>Gates.</b> The truth table of every gate, both latches, the flip-flop, the half adder and the full adder.</li>
+        <li><b>Arithmetic.</b> All 65,536 additions and all 65,536 subtractions of two bytes, with both flags, on the simulated gates.</li>
+        <li><b>Computer.</b> Every instruction, and the numbers that each example program shows. Random programs on the gates and on the short model, compared after every half clock tick: 164,820 comparisons without a difference.</li>
+        <li><b>Packets.</b> Every byte becomes a packet and comes back unchanged, on all 37 data channels. The checksum catches every single flipped bit, every two flipped bits, and damage in one place up to 24 bits long.</li>
+        <li><b>Against the specification.</b> Checksum, whitening and whole packets match its printed sample data bit for bit, with one exception. In the sample for extended advertising (section 4.2.2), a kind of packet that this page does not use, the printed checksum does not fit the printed packet. It fits when one reserved bit is 1 instead of 0, so it is probably a misprint.</li>
+        <li><b>Radio link.</b> With losses from distance and Wi-Fi, every byte still arrives once and in the right order.</li>
+        <li><b>This page.</b> A script clicked through every lesson, question, module and suggested fault, at laptop and at phone size. It compared the lights, wires and labels of the 3D board with the simulation.</li>
+        <li><b>Not checked.</b> A real phone, a screen reader, and browsers other than Chrome's family.</li>
+      </ul>
+
+      <h2 id="n-sources">Sources</h2>
+      <ul id="sourcelist"></ul>
+      <p>The idea of building one module at a time and slowing the clock comes from Ben Eater's video series about an 8-bit breadboard computer. The drawings, the control logic and the texts here were made new for this page.</p>
+    </article>
+  </section>
+</main>
+<script>
+/*js*/
+</script>
+</body>
+</html>

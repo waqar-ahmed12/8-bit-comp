@@ -1,0 +1,16 @@
+              high    low     open    air     mid     fight   slow    fast    pulse   latch   
+      Probe1  10      01      00      00      0h!     01      bb      wh!     01      01      
+      Probe2  10      01      ww      ww      wh!     01      bb      wh!     01      wh!     
+      Probe3  10      01      10      10      10      01      bb      hh      01      01      
+      Probe4  100     010     001     100     001     001     bb0     ww0!    010     010     
+      Probe5  1000    0100    0001    0001    0010    0010    bb00    hh00    0100    0100    
+      Probe6  100000  010000  000100  000100  001000  001000  bb00b1  hh0011  0100b1  010000  
+FAIL  Probe: every version at every test point, against the table written beforehand: not as predicted: got ["Probe1 at mid: 0h instead of 01","Probe1 at fast: wh instead of hh","Probe2 at mid: wh instead of w1","Probe2 at fast: wh instead of hh","Probe2 at latch: wh instead of w1","Probe4 at fast: ww0 instead of hh0"], wanted []
+Error: not as predicted: got ["Probe1 at mid: 0h instead of 01","Probe1 at fast: wh instead of hh","Probe2 at mid: wh instead of w1","Probe2 at fast: wh instead of hh","Probe2 at latch: wh instead of w1","Probe4 at fast: ww0 instead of hh0"], wanted []
+      Probe1  HIGH 3.22 V  latch input 2.25 V, and the latch has set itself
+      Probe2  HIGH 3.22 V  latch input 2.02 V, and the latch has set itself
+      Probe3  HIGH 3.72 V  latch input 0.42 V
+FAIL  Probe: how much each version disturbs what it touches: Probe3 at HIGH: got 3.723690393555724, wanted 3.62 to 3.6799999999999997
+Error: Probe3 at HIGH: got 3.723690393555724, wanted 3.62 to 3.6799999999999997
+
+2 failed.
