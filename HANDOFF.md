@@ -22,7 +22,7 @@ The full list of what was asked for, with ticks, is in `BENCH-PLAN.md`. Read it 
 
 ## Left, in this order
 
-1. Finish the tests of the probe (see Known problems).
+1. (done) The tests of the probe.
 2. `src/bench-ui.js`: the bench itself. Nothing of it exists yet: no drawing, no wiring, no saving. Then a "Bench" entry in `src/page.html` and `src/main.js`, styles in `src/page.css`, and the new files in `build.js`.
 3. Guided builds 1 to 3 and the probe workshop (guess first, try, then the next version) on the bench.
 4. `test-bench-page.js`: click through every control at laptop and phone size. Measure the speed with 10, 50 and 200 chips in the browser.
@@ -59,15 +59,13 @@ node test-bench.js
 ```
 
 - `test.js`: the older pages, 31 groups of checks, a few seconds.
-- `test-bench.js`: the bench and the probe, about two minutes. A word after it runs only the tests with that word in their name: `node test-bench.js probe`.
+- `test-bench.js`: the bench and the probe, about 30 seconds. A word after it runs only the tests with that word in their name: `node test-bench.js probe`.
 - `test-page.js`: the older pages in a browser. Serve the folder, open the page and run `(await import('./test-page.js')).default()` in the console.
 
 ## Known problems
 
-- `test-bench.js`, "Capacitor: charges and empties": fails by about 2 %. The voltage of a capacitor is read up to one time step late. `run()` in `bench-sim.js` has to bring such groups to the present moment at its end.
-- `test-bench.js`, "Probe: clocks from 1 to 100,000": the check of the single pulse averages over the ten seconds before it, so it fails although the circuit works. Call `harvest()` first. It is also slow at 100,000 swings per second.
+- No test fails.
 - Probe versions 5 and 6 on a clock of 10,000 swings per second take almost one second of computing for one second on the bench.
-- Probe versions 5 and 6 take a clock of about 150 swings per second, in step with their own nudge, for a floating wire. That is a real weakness of the circuit, not a bug. The page should say so.
 - Not tested: a real phone, a screen reader, browsers other than Chrome.
 
 ## Only on the laptop

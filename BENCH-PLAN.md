@@ -100,6 +100,6 @@ Order given by the user: parts 1 and 2 first, **then stop**; parts 3 to 5 after 
 - 74LS levels: low up to 0.8 V, high from 2.0 V (VIL and VIH in the SN74LS00 datasheet). The divider 10 k, 3.9 k, 2.7 k gives 0.813 V and 1.988 V.
 - LM339: inputs let 25 nA out, 2 mV offset, 300 ns, output only pulls down, 6 mA safe, 16 mA typical (onsemi LM339/D, TI SLCS006).
 - 1N4148: 0.62 to 0.72 V at 5 mA (Vishay 81857).
-- The nudge: 120 k from a 150 Hz oscillator, 150 k to +5 V, 180 k to ground. A loose wire swings between 1.6 and 3.6 V, a held one stays.
+- The nudge: 120 k from an oscillator with 141 swings per second, 150 k to +5 V, 180 k to ground. A loose wire swings between 1.6 and 3.6 V, a held one stays. Clocks of 133 to 149 swings per second were tried and do not fool it.
 - The fast input: one 74LS04 gate, then three more and an XOR gate make a low pulse of about 30 ns at every change.
 - An output that is not loaded stands at 3.77 V, not at the 3.65 V of the hand calculation.

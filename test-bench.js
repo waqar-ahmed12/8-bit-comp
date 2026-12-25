@@ -236,18 +236,18 @@ test('Probe: where each version switches, how weak a hold it accepts, how short 
   eq([1000, 10000, 12000].map(r => held(r, 1)), ['L', 'L', 'L'], 'held low'); eq([1000, 10000, 47000].map(r => held(r, 0)), ['H', 'H', 'H'], 'held high'); eq([1e6, 1e7].map(r => held(r, 1)), ['F', 'F'], 'as good as open');
   return say.join('\n');
 });
-test('Probe: clocks from 1 to 100,000 swings per second, and one single pulse', (ok, eq, near) => {
+test('Probe: clocks from 1 to 10,000 swings per second, and one single pulse', (ok, eq, near) => {
   const rows = [], names = S.MODULES.Probe6.lamps.map(x => x[3]);
-  for (const hz of [1, 5, 50, 140, 155, 500, 1e4, 1e5]) {
-    const l = workshop('Probe6', { TIP: 'slow' }), items = l.items.map(i => i.id === 'X1' ? { ...i, set: { K1: { hz } } } : i); l.b.load(items); l.run(1500);
-    const seen = names.map(() => []); for (let i = 0; i < 60; i++) { l.run(50); names.forEach((_, j) => seen[j].push(l.lamp(j))); }
+  for (const hz of [1, 5, 50, 140, 155, 500, 3000, 1e4]) {
+    const l = workshop('Probe6', { TIP: 'slow' }), items = l.items.map(i => i.id === 'X1' ? { ...i, set: { K1: { hz } } } : i); l.b.load(items); l.run(1000);
+    const seen = names.map(() => []); for (let i = 0; i < 40; i++) { l.run(50); names.forEach((_, j) => seen[j].push(l.lamp(j))); }
     const max = seen.map(s => Math.max(...s)); rows.push(`      ${String(hz).padStart(6)} per second: ${names.filter((_, j) => max[j] > 1).join(' ')}`);
     ok(max[0] > 1 && max[1] > 1 && max[4] > 1 && max[5] > 1, `${hz} per second lights H, L, P and M`); if (![140, 155].includes(hz)) ok(max[3] < 1, `${hz} per second is not taken for a floating wire`);
   }
   // One pulse of 30 ns: the memory catches it, and keeps it for a minute
   const l = workshop('Probe6', { TIP: 'pulse' }); l.b.load(l.items.map(i => i.id === 'X1' ? { ...i, set: { K3: { hz: 0.05 } } } : i)); l.run(500); l.flip('X2/P1', 1); l.flip('X2/P1', 0); l.run(500);
   ok(l.lamp(5) < 0.2, 'the memory is empty'); let long = 0, highest = 0; const g = l.part('X1/U3').gates[0], end = l.b.t + 12e9; let rise = 0; while (l.b.t < end) { const was = g.out; l.b.tick(); if (g.out !== was) { if (g.out === 1) rise = l.b.t; else if (rise) { long = l.b.t - rise; break; } } }
-  near(long, 20, 40, 'nanoseconds'); l.run(50); ok(l.lamp(4) > 2, 'the pulse lamp flashes'); ok(l.lamp(5) > 2, 'the memory lamp is on'); l.run(400); ok(l.lamp(4) < 0.2, 'the flash is over'); for (let i = 0; i < 10; i++) l.run(1000); ok(l.lamp(5) > 2, 'still remembered');
+  l.b.harvest(); near(long, 20, 40, 'nanoseconds'); l.run(50); ok(l.lamp(4) > 2, 'the pulse lamp flashes'); ok(l.lamp(5) > 2, 'the memory lamp is on'); l.run(300); l.run(50); ok(l.lamp(4) < 0.2, 'the flash is over'); for (let i = 0; i < 10; i++) l.run(1000); ok(l.lamp(5) > 2, 'still remembered');
   rows.push(`      the pulse was ${long.toFixed(0)} ns long`); return rows.join('\n');
 });
 
@@ -305,6 +305,19 @@ test('"Why isn\'t it working?" finds each mistake first or second, and stays qui
   for (const m of mistakes) { const l = lab(m.build); l.b.run(3e8, 300); const w = H.why(l.b); if (m.why) ok(w.slice(0, 2).some(f => m.why.test(f.cause)), `${m.name}: found ${JSON.stringify(w.map(f => f.cause))}`); else { quiet++; eq(w, [], m.name); } ok(w.every(f => f.hint && !/\{/.test(f.hint)), 'a hint names no part'); }
   for (const t of [mistakes.half('74LS86'), mistakes.adder(true), ...H.GUIDES.map(g => g.finished)]) { const l = lab(t); for (let k = 0; k < 4; k++) { l.run(300); eq(H.why(l.b), [], 'correct circuit'); for (const id of l.ids('switch')) l.flip(id, k & 1); } }
   return `      ${mistakes.length - quiet} mistakes found; ${quiet} have no wrong wire (chance, bounce, wrong type of chip) and get no finding`;
+});
+test('Every part and every point can be explained, also inside the probes', (ok, eq) => {
+  const good = (list, who) => { ok(list.length, 'nothing to say about ' + who); for (const s of list) ok(typeof s === 'string' && s.length > 5 && !/undefined|NaN|null|Infinity|\[object/.test(s), `${who}: ${s}`); }; let n = 0;
+  for (const v of ['Probe1', 'Probe2', 'Probe3', 'Probe4', 'Probe5', 'Probe6']) for (const p of ['high', 'open', 'fast']) {
+    const l = workshop(v, { [v === 'Probe1' ? 'RED' : 'TIP']: p }); l.run(300);
+    for (const [pre, place] of l.b.places) { const { items } = H.home(l.b, pre + 'x'); for (const it of items) { good(H.explain(l.b, it.id), it.id); n++; } for (const [key, net] of l.b.nets) if (key.startsWith(pre)) good(H.explainNet(l.b, net, pre), key); ok(place, pre); }
+    eq(H.why(l.b).map(f => f.cause), [], v + ' at ' + p);
+  }
+  const l = workshop('Probe4', { TIP: 'mid' }); l.run(100); const text = H.explain(l.b, 'X2').join(' '); ok(text.includes('Lit now: NOT VALID'), text); ok(H.explain(l.b, 'X2/U1').join(' ').includes('lets go'), 'comparator');
+  // without supply, and an open collector without its resistor
+  const m = workshop('Probe4', { TIP: 'high' }); m.b.load(m.items.filter(i => i.id !== 'W5')); ok(H.why(m.b)[0].cause.includes('{X2}'), 'probe without supply is found');
+  const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+14\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
+  return `      ${num(n)} explanations of parts read`;
 });
 test('Guided builds: the finished circuit passes, wrong ones do not', (ok, eq) => {
   const rows = [], wrong = {

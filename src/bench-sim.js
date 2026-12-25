@@ -372,7 +372,7 @@ class Bench {
     this.of = new Array(N).fill(null); this.groups = []; this.trunk = []; this.moving = new Set(); this.drift = new Float64Array(N); this.stiff = new Float64Array(N);
     for (let n = 0; n < N; n++) {
       if (hub[n] || this.of[n] || !touch[n].length) continue;
-      const g = { nodes: [n], els: [], hubs: [], drivers: [], inputs: [], caps: [], spare: undefined, at: this.t, turn: 0, cache: new Map(), now: null, since: this.t, solver: null, soft: false, seen: [], calm: 0 };
+      const g = { nodes: [n], els: [], hubs: [], drivers: [], inputs: [], caps: [], spare: undefined, rest: true, at: this.t, turn: 0, cache: new Map(), now: null, since: this.t, solver: null, soft: false, seen: [], calm: 0 };
       this.of[n] = g; this.groups.push(g);
       for (const k of g.nodes) for (const e of touch[k]) {
         if (e.isl === g) continue;
@@ -464,12 +464,12 @@ class Bench {
   next(g, ns, moved) {
     if (moved === undefined) { moved = 0; for (const e of g.caps) moved = Math.max(moved, Math.abs(this.V[e.a] - this.V[e.b] - e.u)); }
     const turn = ++g.turn, build = this.build, pace = moved / ns;
-    if (pace * 1e9 < 1e-4) return;                                                // at rest
-    this.plan(this.t + Math.max(1, Math.min(1e9, 0.08 / pace)), () => {
-      if (build !== this.build || turn !== g.turn) return;
-      const from = g.at, m = this.flow(g); this.next(g, this.t - from, m);
-      if (g.soft) this.solveAll(); else this.settle(g, this.fresh(g));
-    });
+    g.rest = pace * 1e9 < 1e-4; if (g.rest) return;
+    this.plan(this.t + Math.max(1, Math.min(1e9, 0.08 / pace)), () => { if (build === this.build && turn === g.turn) this.move(g); });
+  }
+  move(g) {
+    const from = g.at, m = this.flow(g); this.next(g, this.t - from, m);
+    if (g.soft) this.solveAll(); else this.settle(g, this.fresh(g));
   }
   bank(g) { if (g.now) g.now.ns += this.t - Math.max(g.since, this.last); g.since = this.t; }
   flush(g) { for (const s of g.seen) if (s.ns) { for (let k = 0; k < g.els.length; k++) { const e = g.els[k]; e.q += s.i[k] * s.ns; e.j += s.w[k] * s.ns; } s.ns = 0; } g.seen = g.now ? [g.now] : []; }
@@ -516,6 +516,7 @@ class Bench {
       this.tick();
       if (n % 128 === 0 && now() > stop) break;
     }
+    for (const g of this.groups) if (g.caps.length && !g.rest && g.at < this.t) this.move(g);       // capacitors up to this moment
     this.harvest();
     return this.t - from;
   }

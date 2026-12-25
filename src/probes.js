@@ -65,7 +65,7 @@ const v4 = `board B1 0 0 30
   wire c14 c11 white
   led D3 yellow b11 b8
   wire a8 T-8 black`;
-/* The nudge. U2 swings about 150 times per second and pulls the tip gently up and down (R7, R8, R9). U3 compares: does the tip follow?
+/* The nudge. U2 swings about 140 times per second and pulls the tip gently up and down (R7, R8, R9). U3 compares: does the tip follow?
    Whenever it does not, U2 empties C2. If it follows for long enough, C2 fills up: nothing holds the wire. U4 lights the other lamps only while something does. */
 const five = boards => `board B1 0 0 63
   board B2 0 21 ${boards}
