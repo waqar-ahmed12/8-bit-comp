@@ -299,6 +299,7 @@ class Bench {
       if (it.t === 'wire') join(n[0], n[1]);
       if (it.t === 'button') { join(n[0], n[2]); join(n[1], n[3]); }              // each pair of legs is one piece of metal
     }
+    const leads = this.meter?.at.map(f => { const k = f?.(); return k ? node(k) : null; });                 // the two leads of the meter: each names the strip it touches
     const num = new Map(), net = k => { const r = root(k); let i = num.get(r); if (i === undefined) num.set(r, i = num.size); return i; };
     this.nets = new Map(); this.strips = [];
     for (const [key, k] of index) { const i = net(k); this.nets.set(key, i); (this.strips[i] ||= []).push(key); }
@@ -348,12 +349,12 @@ class Bench {
     }
     // The meter is a part, too
     if (this.meter) {
-      const [a, b] = this.meter.at.map(q => q && this.net(...q));
+      const [a, b] = leads.map(k => k === null ? undefined : net(k));
       this.meter.e = a !== undefined && b !== undefined ? el(this.meter.mode === 'ohm' ? 'test' : 'ohm', a, b, null, { r: this.meter.mode === 'amp' ? 0.5 : 1e7 }) : null;
     }
     this.group(N);
     this.solveAll();
-    for (const w of [this.watch]) if (w) { w.net = this.net(...w.at); w.level = this.level(w.net); }
+    if (this.watch) { this.watch.net = this.watch.find(); this.watch.level = this.level(this.watch.net); }
     if (this.noisy) this.plan(this.t + this.pause(), () => this.stir());
     this.still();
   }
@@ -550,6 +551,7 @@ class Bench {
     const p = this.parts.get(id); on = +!!on;
     if (p.pos === on) return this.t;
     p.pos = on;
+    const pre = id.slice(0, id.lastIndexOf('/') + 1), list = pre ? this.copies.get(pre).items : this.items, k = list.findIndex(i => i.id === id); list[k] = { ...list[k], on: !!on };       // so that it stays when the wiring is read again
     if (p.t === 'button') return this.chatter(p.contacts[0], !!on, this.t);
     this.chatter(p.contacts[1 - on], false, this.t, 1.5e6);                       // it first lets go of one side, then reaches the other
     return this.chatter(p.contacts[on], true, this.t + 2e6 + 2e6 * this.rnd());

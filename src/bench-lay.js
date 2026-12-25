@@ -36,6 +36,7 @@ function terminals(items) { const map = new Map(); for (const it of items) if (p
 function fits(others, moving) {
   const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]), posts2 = terminals(others);
   for (const b of boardsOf(moving)) { const [l, t, r, d] = body(b); for (const o of boardsOf(others)) { const q = body(o); if (l < q[2] && q[0] < r && t < q[3] && q[1] < d) return 'Two breadboards cannot lie on top of each other.'; } }
+  const big = i => i.t === 'board' || posts(i); for (const a of moving) if (big(a)) { const p = body(a); for (const b of others) if (big(b) && (posts(a) || posts(b))) { const q = body(b); if (p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]) return `{${b.id}} is in the way.`; } }
   for (const it of moving) {
     if (it.t === 'board' || posts(it) || it.t === 'label') continue;
     const at = legs(it), inHoles = at.filter(([x, y]) => hole(boards, x, y)).length;

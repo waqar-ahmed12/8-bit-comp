@@ -265,24 +265,24 @@ const points = `board B1 0 0 63
   wire j61 B+61 red`;
 
 /* ---------- As parts ----------
-   post: name, x and y outside, the hole inside. lamp: the LED inside, x and y on the case, its letter and word. key: a button inside. knob: a potentiometer inside.
+   short: printed on the case; title: where. post: name, x and y outside, the hole inside. lamp: the LED inside, x and y on the case, its letter and word. key: a button inside. knob: a potentiometer inside.
    All probes have their terminals in the same places, so one can be exchanged for the next. */
 const ROW = { a: 4, b: 5, c: 6, d: 7, e: 8, f: 11, g: 12, h: 13, i: 14, j: 15, 'T+': 0, 'T-': 1, 'B+': 18, 'B-': 19 };
 const post = (name, x, y, hole) => { const [, row, col] = hole.match(/^(\D+)(\d+)$/); return [name, x, y, col - 1, ROW[row]]; };
-const H4 = [['D1', 4, 1, 'H', 'HIGH'], ['D2', 6, 1, 'L', 'LOW'], ['D3', 8, 1, 'N', 'NOT VALID']];
+const lamps = 'D1 H HIGH, D2 L LOW, D3 N NOT VALID, D4 F FLOATING, D5 P PULSE, D6 M MEMORY'.split(', ').map((l, i) => { const [, id, letter, word] = l.match(/^(\w+) (\w) (.+)$/); return [id, 3.2 + 1.9 * i, 0.7, letter, word]; });
 const add = (name, text, more) => defineModule({ name, items: H.parse(text), size: [16, 2], ...more });
-add('Probe1', v1, { about: 'Your probe: two test wires', posts: [post('+', 0, 0, 'T+2'), post('-', 0, 2, 'T-2'), post('RED', 16, 0, 'b4'), post('GREEN', 16, 2, 'b18')], lamps: [['D1', 6, 0, 'H', 'HIGH'], ['D2', 6, 2, 'L', 'LOW']] });
+add('Probe1', v1, { short: 'Probe 1', about: 'Your probe: two test wires', posts: [post('+', 0, 0, 'T+2'), post('-', 0, 2, 'T-2'), post('RED', 16, 0, 'b4'), post('GREEN', 16, 2, 'b18')], lamps: [['D1', 4, 0, 'H', 'HIGH'], ['D2', 4, 2, 'L', 'LOW']] });
 const one = (hole, plus = 'T+2', minus = 'T-2') => [post('+', 0, 0, plus), post('-', 0, 2, minus), post('TIP', 16, 1, hole)];
-add('Probe2', v2, { about: 'Your probe with one tip', posts: one('a4'), lamps: H4.slice(0, 2) });
-add('Probe3', v3, { about: 'Probe with a buffer', posts: one('h6'), lamps: H4.slice(0, 2) });
-add('Probe4', v4, { about: 'Probe with proper levels', posts: one('j22'), lamps: H4 });
-add('Probe5', v5, { about: 'Probe that knows a floating wire', posts: one('d19', 'T+5', 'T-6'), lamps: [...H4, ['D4', 10, 1, 'F', 'FLOATING']] });
-add('Probe6', v6, { about: 'Probe that catches pulses', posts: one('d19', 'T+5', 'T-6'), lamps: [...H4, ['D4', 10, 1, 'F', 'FLOATING'], ['D5', 12, 1, 'P', 'PULSE'], ['D6', 14, 1, 'M', 'MEMORY']], keys: [['P1', 14, 2, 'Clear']] });
-add('TestPoints', points, { about: 'Points to try a probe on', size: [24, 10],
+add('Probe2', v2, { short: 'Probe 2', about: 'Your probe with one tip', posts: one('a4'), lamps: lamps.slice(0, 2) });
+add('Probe3', v3, { short: 'Probe 3', about: 'Probe with a buffer', posts: one('h6'), lamps: lamps.slice(0, 2) });
+add('Probe4', v4, { short: 'Probe 4', about: 'Probe with proper levels', posts: one('j22'), lamps: lamps.slice(0, 3) });
+add('Probe5', v5, { short: 'Probe 5', about: 'Probe that knows a floating wire', posts: one('d19', 'T+5', 'T-6'), lamps: lamps.slice(0, 4) });
+add('Probe6', v6, { short: 'Probe 6', about: 'Probe that catches pulses', posts: one('d19', 'T+5', 'T-6'), lamps, keys: [['P1', 13, 2.55, 'Clear']] });
+add('TestPoints', points, { short: 'Test points', about: 'Points to try a probe on', size: [24, 10], title: [19, 10],
   posts: [post('+', 0, 0, 'T+61'), post('-', 0, 2, 'T-61'),
     post('HIGH', 5, 2, 'i6'), post('LOW', 11, 2, 'i8'), post('FLOATING', 17, 2, 'b8'), post('BETWEEN', 23, 2, 'c14'),
     post('CONFLICT', 5, 6, 'c11'), post('SLOW CLOCK', 11, 6, 'c20'), post('FAST CLOCK', 17, 6, 'i20'), post('PULSE', 23, 6, 'i41'), post('LATCH', 5, 10, 'i49')],
-  lamps: [['D1', 9, 10, 'Q', 'the latch']], keys: [['P1', 12, 10, 'Reset']], knobs: [['RV1', 23, 4]] });
+  lamps: [['D1', 8.5, 10, 'Q', 'the latch']], keys: [['P1', 11.6, 10, 'Reset']], knobs: [['RV1', 23, 4]] });
 return { TEXT: { Probe1: v1, Probe2: v2, Probe3: v3, Probe4: v4, Probe5: v5, Probe6: v6, TestPoints: points } };
 })(BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchProbes;

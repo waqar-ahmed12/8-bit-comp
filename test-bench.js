@@ -320,6 +320,12 @@ test('Every part and every point can be explained, also inside the probes', (ok,
   const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+14\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
   return `      ${num(n)} explanations of parts read`;
 });
+test('Multimeter: volts, ohms and milliamperes, also used wrongly', (ok, eq, near) => {
+  const text = `supply V1 5\nwire V1+ T+3\nwire V1- T-3\nresistor R1 330 T+15 a15\nled D1 red c15 c18`, run = (more, mode, p, q, off) => { const items = parse(text + more); if (off) items.find(i => i.t === 'supply').on = false; const b = new Bench({ noise: false }), at = n => { const [w] = parse(`supply V1 5\nwire ${n} a63`).filter(i => i.t === 'wire'); return () => b.at(...w.p[0]); }; b.meter = { mode, at: [at(p), at(q)] }; b.load(items); b.run(1e6); return H.gauge(b); };
+  near(run('\nwire a18 T-18', 'volt', 'c15', 'c18').value, 1.85, 1.95, 'across the LED'); near(run('\nwire a18 T-18', 'volt', 'c18', 'c15').value, -1.95, -1.85, 'leads swapped');
+  near(run('', 'amp', 'a18', 'T-18').value * 1000, 9, 9.8, 'in place of the wire'); near(run('\nwire a18 T-18', 'amp', 'T+21', 'T-21').value, 1.9, 2.3, 'straight across the supply: a short circuit');
+  near(run('', 'ohm', 'T+21', 'a15', true).value, 329, 331, 'resistor'); near(run('', 'ohm', 'a30', 'b30', true).value, 0, 0.01, 'same row'); eq(run('', 'ohm', 'a30', 'a31', true).text, 'no connection'); ok(run('\nwire a18 T-18', 'ohm', 'T+21', 'a15').note.includes('Switch the supply off'), 'warns');
+});
 /* ---------- Laying things on the bench ---------- */
 // Which legs are joined, as text: two circuits with the same text are wired alike. name: turns the ids of a copy back into those of the original.
 const wiring = (items, name = i => i) => { const b = new Bench({ noise: false }); b.load(items); return b.on.map(l => l.filter(m => b.parts.has(m.id)).map(m => name(m.id) + '.' + m.leg).sort().join(' ')).filter(Boolean).sort().join('\n'); };
