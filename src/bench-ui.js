@@ -82,8 +82,8 @@ function benchPart(root) {
   function setView() { svg.setAttribute('viewBox', box().map(v => +v.toFixed(3)).join(' ')); svg.classList.toggle('far', view.z < 9); }
   function zoom(f, at) { const old = view.z; view.z = clamp(view.z * f, 2, 60); if (at) { view.cx = at[0] + (view.cx - at[0]) * old / view.z; view.cy = at[1] + (view.cy - at[1]) * old / view.z; } setView(); }
   function fit() {
-    const bodies = items.map(L.body); if (!bodies.length) { view.cx = 30; view.cy = 10; view.z = 14; return setView(); }
-    const l = Math.min(...bodies.map(q => q[0])) - 1.5, t = Math.min(...bodies.map(q => q[1])) - 1.5, r = Math.max(...bodies.map(q => q[2])) + 1.5, d = Math.max(...bodies.map(q => q[3])) + 1.5, { w, h } = size();
+    const bodies = items.map(L.body), { w, h } = size(); if (!bodies.length) { view.cx = 30; view.cy = 10; view.z = clamp(w / 86, 2, 14); return setView(); }       // room for a breadboard with a supply beside it
+    const l = Math.min(...bodies.map(q => q[0])) - 1.5, t = Math.min(...bodies.map(q => q[1])) - 1.5, r = Math.max(...bodies.map(q => q[2])) + 1.5, d = Math.max(...bodies.map(q => q[3])) + 1.5;
     view.cx = (l + r) / 2; view.cy = (t + d) / 2; view.z = clamp(Math.min(w / (r - l), h / (d - t)), 2, 30); setView();
   }
   // Bring a part into view, but leave the view alone if it is visible already
@@ -221,15 +221,15 @@ function benchPart(root) {
 
   /* ---------- The simulation ---------- */
   function reload() {
-    const t = performance.now(); b.load(items, dead); dead = []; lastHelp = 0;
+    const t = performance.now(); b.load(items, dead); dead = []; lastHelp = lastFrame = 0;       // bench time waits while a change is worked out
     const ms = performance.now() - t; heavy = ms > 150 ? `This bench is large: each change takes ${Math.round(ms)} ms to work out.` : '';
   }
   function frame(t) {
     frameId = requestAnimationFrame(frame);
-    const dt = Math.min(100, t - (lastFrame || t)); lastFrame = t;
+    const real = t - (lastFrame || t), dt = Math.min(100, real); lastFrame = t;
     if (running && dt > 0) {
-      const want = dt * speed, got = b.run(want, 12);
-      pace = 0.9 * pace + 0.1 * (got / want);
+      const got = b.run(dt * speed, 12);
+      if (real < 1000) pace += (got / real / speed - pace) * Math.min(1, real / 800);      // the average of about the last 0.8 seconds. A longer gap is a page that was not shown
       if (b.died.length) { const d = b.died.splice(0); say2(`${H.list(d)} ${d.length > 1 ? 'have' : 'has'} died of heat. Select it to see why, and replace it.`); render(); inspect(); }
     }
     say(slowText, running && pace < 0.85 ? `Your computer cannot keep up: bench time runs at ${Math.max(1, Math.round(pace * 100))} % of the speed you chose.` : heavy);
@@ -800,7 +800,7 @@ function benchPart(root) {
   addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
   new ResizeObserver(() => { if (!root.hidden) setView(); }).observe(stage);                     // the message below may take a second line, too
   function setSpeed(v) { speed = v; speedPick.value = v; pace = 1; }
-  // For test-bench-page.js
+  // For test-browser.js
   return { get items() { return items; }, get b() { return b; }, get sel() { return sel; }, get project() { return project; }, get running() { return running; }, get pace() { return pace; },
     setRun, stepOnce, setMode, select, commit, undo, redo, turnSel, copySel, paste, removeSel, flip, newProject, open, projects, showTab, touch, shopFor, STEPS, render, live, reload, fit, view, svg, grid, setSpeed, frame };
 }

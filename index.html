@@ -293,7 +293,8 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-why .b-oldnote { display: none; } .b-why.old .b-oldnote { display: block; } .b-why.old > :not(.b-oldnote) { opacity: 0.6; }
 .b-result.good { box-shadow: inset 4px 0 0 var(--good); } .b-result.no { box-shadow: inset 4px 0 0 var(--hi); }
 .b-hint { font-weight: 600; } .b-bad { color: var(--hi); font-weight: 650; }
-.b-ref { min-height: 0; padding: 0 5px; margin: 0 1px; font: 600 0.92em var(--mono); border-width: 1px; vertical-align: baseline; }
+.b-ref::after { content: ''; position: absolute; inset: -10px -6px; }      /* a finger hits it, too */
+.b-ref { position: relative; min-height: 0; padding: 0 5px; margin: 0 1px; font: 600 0.92em var(--mono); border-width: 1px; vertical-align: baseline; }
 .b-guide { background: var(--well); border-radius: 8px; padding: 2px 12px 10px; } .b-guide[open] { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .b-guide summary { cursor: pointer; padding-top: 6px; } .b-guide summary span { color: var(--soft); }
 .b-guide ol { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; } .b-guide .predict { background: var(--board); }
 .b-touch, .b-touch > div { display: grid; gap: 6px; } .b-touch .choice button { min-height: 36px; padding: 3px 9px; font-size: 14px; } .b-story { font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -439,7 +440,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
         <li>Damage comes from heat alone, and heat builds up faster than in real life, so a part dies within seconds. An LED smokes from about 70 mA and dies from about 90 mA, although its datasheet allows only 30 mA. A chip dies from about 9 V, although its datasheet allows only 7 V. A real part may die sooner, or live on with a hidden fault.</li>
         <li>Open inputs are pushed around by invented noise: short random pushes of about 0.1 V, sometimes twice as much or more. An open input therefore reads low for a moment every few seconds. Real noise depends on the room and the wiring.</li>
         <li>Switches and buttons bounce: the contact opens and closes a few times before it rests. How long is random: 1.5 milliseconds on average, 6.2 at most.</li>
-        <li>Wires and board contacts have no resistance, length or delay. There is no inductance and no crosstalk between wires. Real chips also want a small capacitor beside them against short dips in the supply. Here nothing dips, so nothing goes wrong without it.</li>
+        <li>Wires and board contacts have no resistance, length or delay. The legs of a resistor or an LED reach as far as you pull them. There is no inductance and no crosstalk between wires. Real chips also want a small capacitor beside them against short dips in the supply. Here nothing dips, so nothing goes wrong without it.</li>
         <li>Capacitors are ideal, except that a large one leaks when its + leg is the wrong way round.</li>
         <li>The supply holds its voltage up to 2 A, then gives no more.</li>
         <li>The meter is a real part, too: 10 MΩ when it measures volts, half an ohm when it measures current. It measures ohms with 2.5 V behind 2.5 kΩ. With the supply on, that reading is wrong, as it would be on a real meter.</li>
@@ -4733,8 +4734,8 @@ function benchPart(root) {
   function setView() { svg.setAttribute('viewBox', box().map(v => +v.toFixed(3)).join(' ')); svg.classList.toggle('far', view.z < 9); }
   function zoom(f, at) { const old = view.z; view.z = clamp(view.z * f, 2, 60); if (at) { view.cx = at[0] + (view.cx - at[0]) * old / view.z; view.cy = at[1] + (view.cy - at[1]) * old / view.z; } setView(); }
   function fit() {
-    const bodies = items.map(L.body); if (!bodies.length) { view.cx = 30; view.cy = 10; view.z = 14; return setView(); }
-    const l = Math.min(...bodies.map(q => q[0])) - 1.5, t = Math.min(...bodies.map(q => q[1])) - 1.5, r = Math.max(...bodies.map(q => q[2])) + 1.5, d = Math.max(...bodies.map(q => q[3])) + 1.5, { w, h } = size();
+    const bodies = items.map(L.body), { w, h } = size(); if (!bodies.length) { view.cx = 30; view.cy = 10; view.z = clamp(w / 86, 2, 14); return setView(); }       // room for a breadboard with a supply beside it
+    const l = Math.min(...bodies.map(q => q[0])) - 1.5, t = Math.min(...bodies.map(q => q[1])) - 1.5, r = Math.max(...bodies.map(q => q[2])) + 1.5, d = Math.max(...bodies.map(q => q[3])) + 1.5;
     view.cx = (l + r) / 2; view.cy = (t + d) / 2; view.z = clamp(Math.min(w / (r - l), h / (d - t)), 2, 30); setView();
   }
   // Bring a part into view, but leave the view alone if it is visible already
@@ -4872,15 +4873,15 @@ function benchPart(root) {
 
   /* ---------- The simulation ---------- */
   function reload() {
-    const t = performance.now(); b.load(items, dead); dead = []; lastHelp = 0;
+    const t = performance.now(); b.load(items, dead); dead = []; lastHelp = lastFrame = 0;       // bench time waits while a change is worked out
     const ms = performance.now() - t; heavy = ms > 150 ? `This bench is large: each change takes ${Math.round(ms)} ms to work out.` : '';
   }
   function frame(t) {
     frameId = requestAnimationFrame(frame);
-    const dt = Math.min(100, t - (lastFrame || t)); lastFrame = t;
+    const real = t - (lastFrame || t), dt = Math.min(100, real); lastFrame = t;
     if (running && dt > 0) {
-      const want = dt * speed, got = b.run(want, 12);
-      pace = 0.9 * pace + 0.1 * (got / want);
+      const got = b.run(dt * speed, 12);
+      if (real < 1000) pace += (got / real / speed - pace) * Math.min(1, real / 800);      // the average of about the last 0.8 seconds. A longer gap is a page that was not shown
       if (b.died.length) { const d = b.died.splice(0); say2(`${H.list(d)} ${d.length > 1 ? 'have' : 'has'} died of heat. Select it to see why, and replace it.`); render(); inspect(); }
     }
     say(slowText, running && pace < 0.85 ? `Your computer cannot keep up: bench time runs at ${Math.max(1, Math.round(pace * 100))} % of the speed you chose.` : heavy);
@@ -5451,7 +5452,7 @@ function benchPart(root) {
   addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
   new ResizeObserver(() => { if (!root.hidden) setView(); }).observe(stage);                     // the message below may take a second line, too
   function setSpeed(v) { speed = v; speedPick.value = v; pace = 1; }
-  // For test-bench-page.js
+  // For test-browser.js
   return { get items() { return items; }, get b() { return b; }, get sel() { return sel; }, get project() { return project; }, get running() { return running; }, get pace() { return pace; },
     setRun, stepOnce, setMode, select, commit, undo, redo, turnSel, copySel, paste, removeSel, flip, newProject, open, projects, showTab, touch, shopFor, STEPS, render, live, reload, fit, view, svg, grid, setSpeed, frame };
 }
@@ -5585,7 +5586,7 @@ function go() {
 }
 addEventListener('hashchange', go);
 go();
-window.bench = { M, N, R, ui, LESSONS, Room, openBench, BenchSim, BenchHelp, BenchLay };   // for test-page.js and test-bench-page.js
+window.bench = { M, N, R, ui, LESSONS, Room, openBench, BenchSim, BenchHelp, BenchLay };   // for test-page.js and test-browser.js
 </script>
 </body>
 </html>

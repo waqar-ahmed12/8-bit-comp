@@ -285,7 +285,8 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-why .b-oldnote { display: none; } .b-why.old .b-oldnote { display: block; } .b-why.old > :not(.b-oldnote) { opacity: 0.6; }
 .b-result.good { box-shadow: inset 4px 0 0 var(--good); } .b-result.no { box-shadow: inset 4px 0 0 var(--hi); }
 .b-hint { font-weight: 600; } .b-bad { color: var(--hi); font-weight: 650; }
-.b-ref { min-height: 0; padding: 0 5px; margin: 0 1px; font: 600 0.92em var(--mono); border-width: 1px; vertical-align: baseline; }
+.b-ref::after { content: ''; position: absolute; inset: -10px -6px; }      /* a finger hits it, too */
+.b-ref { position: relative; min-height: 0; padding: 0 5px; margin: 0 1px; font: 600 0.92em var(--mono); border-width: 1px; vertical-align: baseline; }
 .b-guide { background: var(--well); border-radius: 8px; padding: 2px 12px 10px; } .b-guide[open] { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .b-guide summary { cursor: pointer; padding-top: 6px; } .b-guide summary span { color: var(--soft); }
 .b-guide ol { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; } .b-guide .predict { background: var(--board); }
 .b-touch, .b-touch > div { display: grid; gap: 6px; } .b-touch .choice button { min-height: 36px; padding: 3px 9px; font-size: 14px; } .b-story { font-size: 15px; font-variant-numeric: tabular-nums; }

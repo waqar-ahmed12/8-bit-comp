@@ -127,4 +127,4 @@ function go() {
 }
 addEventListener('hashchange', go);
 go();
-window.bench = { M, N, R, ui, LESSONS, Room, openBench, BenchSim, BenchHelp, BenchLay };   // for test-page.js and test-bench-page.js
+window.bench = { M, N, R, ui, LESSONS, Room, openBench, BenchSim, BenchHelp, BenchLay };   // for test-page.js and test-browser.js

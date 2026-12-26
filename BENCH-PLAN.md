@@ -16,7 +16,8 @@ Order given by the user: (1) simulation and tests, (2) the bench with guided bui
 | `test-bench.js` | `node test-bench.js`: chips on every input, parts, wrong wiring, guided builds, speed. |
 | `mistakes.js` | Typical wiring mistakes with the expected result, written before the first run. |
 | `probe-expect.js` | What each probe should show at each point, written before the first run. |
-| `browser/` | Starts a real browser and works the page with mouse, keys and finger. |
+| `test-browser.js` | `node test-browser.js`: every page in a real browser, with mouse, keys and finger, at laptop and phone size. |
+| `browser/` | What that test uses: starts Edge or Chrome, and the "hands" that click, drag, type and tap. |
 | `build.js` | Puts everything into `index.html`. |
 
 ## Progress
