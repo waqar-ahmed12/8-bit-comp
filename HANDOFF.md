@@ -55,8 +55,10 @@ node test-browser.js
 
 - `test.js`: the older pages, 31 groups of checks, a few seconds.
 - `test-bench.js`: the simulation behind the bench and the probe, about 30 seconds. Every chip on every input, 29 wiring mistakes with the result written down before the first run, 60 probe readings, layout, speed.
-- `test-browser.js`: the finished page in a real browser, about 8 minutes. It starts Edge or Chrome by itself, without a window, and works with real mouse, key and finger input at laptop size (1536 × 730) and phone size (375 × 760). At the end it prints the folder with its pictures. If it finds no browser, put the full path of one into the environment variable `BROWSER`.
+- `test-browser.js`: the finished page in a real browser, about 9 minutes. It starts Edge or Chrome by itself, without a window, and works with real mouse, key and finger input at laptop size (1536 × 730) and phone size (375 × 760). At the end it prints the folder with its pictures. If it finds no browser, put the full path of one into the environment variable `BROWSER`.
 - A word after the last two runs only the tests with that word in their name: `node test-browser.js phone`.
+
+Last full run, 26 December 2026: `test.js` and `test-bench.js` passed, and all 34 tests of `test-browser.js` passed in Edge.
 
 To see whether `test-browser.js` can fail at all, the page was broken on purpose in 13 ways, one at a time. It noticed 12. The test that missed one was made stricter, and now it notices all 13.
 
@@ -66,11 +68,11 @@ Measured by `test-browser.js` in Edge on the owner's laptop. The circuits are ri
 
 | Chips | Laptop: one wire more or less | Laptop: pictures per second | Phone size, four times slower: one wire | Phone size, four times slower: pictures per second |
 |---|---|---|---|---|
-| 10 | 5 ms | 57 | 35 ms | 36 |
-| 50 | 30 ms | 51 | 86 ms | 17 |
-| 200 | 125 ms | 42 | 300 ms | 12 |
+| 10 | 4 ms | 60 | 17 ms | 48 |
+| 50 | 20 ms | 60 | 57 ms | 25 |
+| 200 | 66 ms | 50 | 182 ms | 30 |
 
-An empty bench runs at 57 to 60 pictures per second. The laptop works out 1 to 2.3 million gate changes per second. These rings need far more, so bench time slows down to about 1 % there, and the page says so. "Four times slower" is a brake in the test browser, not a real phone.
+An empty bench runs at 60 pictures per second. The laptop works out 1.7 to 3.7 million gate changes per second. These rings need far more, so bench time slows down to less than 1 % there, and the page says so. When other programs are busy, all of this can take twice as long. "Four times slower" is a brake in the test browser, not a real phone.
 
 ## Known problems
 

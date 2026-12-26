@@ -26,7 +26,7 @@ Order given by the user: (1) simulation and tests, (2) the bench with guided bui
 - [x] 2. Bench: parts, wires, editing, damage, probe, meter, explanations, saving, guided builds 1 to 3
 - [x] 2b. Probe, parts 1 and 2: circuits, readings, and the workshop on the bench
 - [x] 2c. Everything from the branch duet-work checked again on verify-duet, and used in a real browser (see `HANDOFF.md`)
-- [ ] STOP: the user tries both  <- we are here
+- [ ] STOP: the user tries both, with `TEST-GUIDE.html`  <- we are here
 - [ ] 3. Everything else, after approval
 
 ## What was asked for: the bench
