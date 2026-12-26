@@ -10,17 +10,21 @@ Order given by the user: (1) simulation and tests, (2) the bench with guided bui
 | `src/chips/74LSxx.js` | One data file per chip: pins, logic, delays, supply current, datasheet link. Adding a chip = adding one file. |
 | `src/bench-sim.js` | Geometry (which hole joins which), voltages and currents, gate delays, noise, bounce, heat. No drawing. |
 | `src/bench-help.js` | Turns the simulated state into words: explain, "Why isn't it working?", guided builds and their checks. No drawing. |
-| `src/bench-ui.js` | Drawing, wiring, editing, saving. |
+| `src/bench-lay.js` | Placing, routing, moving, turning, and the check of project files. No drawing. |
+| `src/bench-ui.js` | Drawing, wiring, editing, saving, the side panel. |
+| `src/probes.js` | The six versions of the probe as circuits, the box with test points, the questions. |
 | `test-bench.js` | `node test-bench.js`: chips on every input, parts, wrong wiring, guided builds, speed. |
 | `mistakes.js` | Typical wiring mistakes with the expected result, written before the first run. |
-| `test-bench-page.js` | Clicks through the bench in a browser. |
+| `probe-expect.js` | What each probe should show at each point, written before the first run. |
+| `browser/` | Starts a real browser and works the page with mouse, keys and finger. |
 | `build.js` | Puts everything into `index.html`. |
 
 ## Progress
 
 - [x] 1. Simulation, chips 74LS00 02 04 08 32 86, LED, resistor, switch, button, 5 V supply, tests
-- [x] 2. Bench: parts, wires, editing, damage, probe, meter, explanations, saving, guided builds 1 to 3 (branch duet-work, `src/bench-ui.js`)
+- [x] 2. Bench: parts, wires, editing, damage, probe, meter, explanations, saving, guided builds 1 to 3
 - [x] 2b. Probe, parts 1 and 2: circuits, readings, and the workshop on the bench
+- [x] 2c. Everything from the branch duet-work checked again on verify-duet, and used in a real browser (see `HANDOFF.md`)
 - [ ] STOP: the user tries both  <- we are here
 - [ ] 3. Everything else, after approval
 
@@ -35,7 +39,7 @@ Parts, unlimited
 
 Wrong wiring gives wrong results
 - [x] Simulated from the actual connections. High, low, floating, conflict, delay, unreliable open inputs, limited outputs, bounce, unstable latches, missing power or ground
-- [x] Damage: hot, smoke, dead, until replaced free of charge. A switch turns it off (the supply's on/off key)
+- [x] Damage: hot, smoke, dead, until replaced free of charge. The tick "Damage" above the bench turns it off
 - [x] A small mistake gives the small, strange error of real life
 
 Help only when asked
@@ -58,8 +62,8 @@ Ways to start
 Tests
 - [x] Pinouts and truth tables from datasheets, every chip on every input. 29 typical mistakes, predicted before the first run
 - [ ] (step 3) The full 8-bit computer from these chips on the bench, running 28 + 14
-- [~] Speed with 10, 50 and 200 chips: in Node, and in a simulated browser (jsdom). Not yet in a real browser
-- [~] Laptop and phone size, every control used: `test-bench-page.js`, so far only in a simulated browser
+- [x] Speed with 10, 50 and 200 chips, measured in a real browser: see `HANDOFF.md`
+- [x] Laptop and phone size, every control used in a real browser, by hand and by script. Not on a real phone
 - [x] Every simplification listed on the Notes page. What cannot be simulated honestly says so on the part
 
 ## Decisions
@@ -73,9 +77,9 @@ Tests
 
 - LS output high: 3.65 V open (VCC - 1.35 V) behind 100 ohm, 35 mA when shorted (TI SDYA009C, table 2; SN74LS00 VOH typ. 3.4 V at 0.4 mA, VCC 4.75 V). Low: 0.15 V + 25 ohm (0.25 V at 4 mA, 0.35 V at 8 mA typ.).
 - LS input: 20 kohm to VCC behind a diode, switches at about 1.1 V, open pin rests at about 1.3 V (SDYA009C, section 3; SN74LS00 circuit). 74LS86: twice the load.
-- Works from 3.5 V supply upwards (SDYA009C, section 2.2). 7 V is the limit.
-- LED: 1.9 V at 10 mA, 30 mA limit, 125 C, 560 C/W (Kingbright WP7113ID). Resistor: 1/4 W at 70 C, nothing left at 155 C (Yageo CFR). Button: up to 5 ms bounce (Omron B3F); others measured 1.5 ms on average, 6.2 ms at most (Ganssle, quoted by EE Journal).
-- Assumed: what happens above the limits (current above 7 V, sink limit 50 mA, temperatures for smoke and death), noise on open inputs, spread between chips.
+- Works from 3.5 V supply upwards (SDYA009C, section 2.2). 7 V is the limit in the datasheet. In the simulation a chip gets hot above 7.5 V and dies from about 9 V.
+- LED: 1.9 V at 10 mA, 30 mA limit, 125 C at most, 560 C/W (Kingbright WP7113ID). Resistor: 1/4 W at 70 C, nothing left at 155 C (Yageo CFR). Bounce: random, 1.5 ms on average and 6.2 ms at most (measured by Ganssle, quoted by EE Journal); Omron promises at most 5 ms for its B3F buttons.
+- Assumed: what happens above the limits (current above 7 V, sink limit 50 mA, temperatures for smoke and death; an LED smokes from about 70 mA and dies from about 90 mA), noise on open inputs, spread between chips, the voltages of yellow, green, blue and white LEDs.
 
 ## The probe (added Dec 25, 2026)
 

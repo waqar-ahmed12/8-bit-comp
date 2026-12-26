@@ -94,6 +94,7 @@ function benchPart(root) {
   }
   // The point of the grid that a click means: the nearest hole, terminal or grid point
   const snap = ([x, y]) => [Math.round(x), Math.round(y)];
+  const nameOf = it => it.id + (it.ohm ? ': ' + H.ohms(it.ohm) : it.uf ? `: ${it.uf} µF` : '');       // what stands beside a part
   function placeName(x, y) {
     const k = b.at(x, y); if (!k) return `the table at ${x}, ${y}`;
     const [id, rest] = [k.slice(0, k.lastIndexOf(':')), k.slice(k.lastIndexOf(':') + 1)], bd = itemOf(id);
@@ -143,7 +144,7 @@ function benchPart(root) {
       live.on = lit(c, 0, 0, 1, lens('b-bright')); body.append(s('g', { style: `--c: var(--led-${c})` }, lens('b-lens')), live.on);
     }
     g.append(s('line', { x1: a[0], y1: a[1], x2: z[0], y2: z[1], class: 'b-leg' }), body, live.smoke);
-    g.append(text(flat ? mx : mx + (it.t === 'led' ? 1.3 : 0.6), flat ? my - (it.t === 'led' ? 1.3 : 0.6) : my + 0.25, 'b-name', it.t === 'resistor' ? `${it.id} ${H.ohms(it.ohm)}` : it.t === 'cap' ? `${it.id} ${it.uf} µF` : it.id, { 'text-anchor': flat ? 'middle' : 'start' }));
+    g.append(text(flat ? mx : mx + (it.t === 'led' ? 1.3 : 0.6), flat ? my - (it.t === 'led' ? 1.3 : 0.6) : my + 0.25, 'b-name', nameOf(it), { 'text-anchor': flat ? 'middle' : 'start' }));
     return live;
   }
   function drawWire(it) {
@@ -180,7 +181,7 @@ function benchPart(root) {
       g.append(rect('b-switch', 0.2), live.cap = s('circle', { cx: 1, cy: -1.5, r: 0.95, class: 'b-cap-key', 'data-act': 'press' }));
     } else if (it.t === 'pot') g.append(rect('b-switch', 0.3), ...knob(1, 0, it.turn ?? 0.5, 0.66));
     else g.append(rect('b-paper', 0.1), text(0, 0.3, 'b-label', it.text || 'Label'));
-    if (['switch', 'button', 'pot'].includes(it.t)) g.append(text(1, t - 0.25, 'b-name', it.t === 'pot' ? `${it.id} ${H.ohms(it.ohm)}` : it.id, { 'text-anchor': 'middle' }));
+    if (['switch', 'button', 'pot'].includes(it.t)) g.append(text(1, t - 0.25, 'b-name', nameOf(it), { 'text-anchor': 'middle' }));
     if (it.t !== 'label') g.append(live.smoke = smoke((l + r) / 2, t + 0.8));
     return live;
   }
@@ -269,7 +270,11 @@ function benchPart(root) {
     const { all } = L.along(items, sel); commit(items.filter(i => !all.has(i.id))); say2(`Removed ${all.size === 1 ? [...all][0] : all.size + ' parts and wires'}.`);
   }
   function turnSel() {
-    if (mode === 'place' && !two(kind.t)) { kind = { ...kind, r: ((kind.r || 0) + 1) % 4 }; gGhost.replaceChildren(); return; }
+    if (mode === 'place' && !two(kind.t)) {                                       // to the next side on which it fits
+      const at = aim || [view.cx, view.cy], r = candidate(at).r;
+      for (const k of [1, 2, 3, 1]) { kind = { ...kind, r: (r + k) % 4 }; if (!L.fits(items, [candidate(at)])) break; }
+      ghosted = ''; ghost(at); return say2('Turned. Click where it goes.');
+    }
     if (!sel.size) return say2('Select something to turn.');
     const r = L.rotate(items, sel); if (r.why) return say2(plain(r.why)); commit(r.items, true);
   }
@@ -280,13 +285,9 @@ function benchPart(root) {
   }
   function paste() {
     if (!clip) return say2('Copy something first.');
-    const bodies = clip.list.map(L.body), w = Math.max(...bodies.map(q => q[2])) - Math.min(...bodies.map(q => q[0])), hgt = Math.max(...bodies.map(q => q[3])) - Math.min(...bodies.map(q => q[1]));
-    const tries = []; for (let k = 1; k < 30; k++) tries.push([Math.ceil(k * 2), 0], [0, Math.ceil(k * 2)], [Math.ceil(w) + 2 * k, 0], [0, Math.ceil(hgt) + 2 * k]);
-    for (const [dx, dy] of tries) {
-      const twin = L.seat(items, L.copy(items, clip.list, dx, dy), clip.rails);
-      if (!L.fits(items, twin)) { commit([...items, ...twin]); select(twin.map(i => i.id)); return say2(`Pasted ${twin.length === 1 ? 'as ' + twin[0].id : twin.length + ' parts and wires'}.`); }
-    }
-    say2('There is no free place for the copy nearby. Make room, or add a breadboard.');
+    const found = L.beside(items, clip.list, clip.rails); if (!found) return say2('There is no free place for the copy nearby. Make room, or add a breadboard.');
+    const { twin, own } = found, what = twin.length === 1 ? 'as ' + twin[0].id : twin.length + ' parts and wires'; commit([...items, ...twin]); select(twin.map(i => i.id));
+    say2(own ? `Pasted ${what}.` : `Pasted ${what}. There was no free row, so the copy shares one with other parts.`);
   }
   function group(on) {
     if (sel.size < 2 && on) return say2('Select two or more things to group them.');
@@ -455,7 +456,7 @@ function benchPart(root) {
   /* ---------- Tools ---------- */
   const FULL = 'That row of five is full. Each hole takes one leg.';
   function setMode(m, k) {
-    mode = m; kind = k || null; first = null; if (m !== 'meter') redLead = null; gGhost.replaceChildren(); ghosted = '';
+    mode = m; kind = k || null; first = null; if (m !== 'meter') redLead = null; gGhost.replaceChildren(); ghosted = ''; aim = null;
     for (const id in tools) tools[id].setAttribute('aria-pressed', id === m);
     svg.dataset.mode = m; colorPick.hidden = m !== 'wire'; meterMode.hidden = m !== 'meter';
     say2({ select: 'Click a part to see it, drag it to move it. Click a hole to see what it is joined with. Drag the table to look around. Shift and drag selects an area.', wire: 'Click a hole or terminal, then the next. The wire finds its own way. Esc stops.', probe: 'Touch any point. This probe reads the simulation and never disturbs the circuit.', meter: 'Click where the red lead goes, then the black lead. Beside the button you choose what it measures.', place: !kind ? '' : two(kind.t) ? `${kind.name}: click where the ${{ led: 'long leg (+)', diode: 'anode (the end without the ring)', cap: kind.more.uf >= 1 ? '+ leg' : 'first leg' }[kind.t] || 'first leg'} goes, then the other leg. Esc stops.` : `Click on the bench to put down ${kind.name}. R turns it, Esc stops.` }[m]);
@@ -467,9 +468,9 @@ function benchPart(root) {
     const raw = { id: L.namer(items)(kind.t), t: kind.t, ...kind.more, x: 0, y: 0, r: kind.r ?? (on ? on.r || 0 : 0) }, q = L.body(raw), to = kind.t === 'label' ? round2 : Math.round, it = { ...raw, x: to(gx - (q[0] + q[2]) / 2), y: to(gy - (q[1] + q[3]) / 2) }, [u, v] = L.nudge(items, [it]);
     return { ...it, x: it.x + u, y: it.y + v };
   }
-  let ghosted = '';                                                             // what is shown already
+  let ghosted = '', aim = null;                                                 // what is shown already, and where the pointer was last
   function ghost(at) {
-    const g = snap(at), same = k => ghosted === k || !(ghosted = k);
+    const g = snap(at), same = k => ghosted === k || !(ghosted = k); aim = at;
     if (mode === 'wire' && first) { if (same('w' + g)) return; const z = plug(g) || g, p = L.route(items, first, z); return gGhost.replaceChildren(s('polyline', { points: p.map(q => q.join(',')).join(' '), class: 'b-wire ghost', style: `--w: var(--wire-${wireColor(first, z)})` })); }
     if (mode !== 'place') return;
     const leg = two(kind.t) && (plug(g) || g); if (leg && (!first || leg + '' === first + '')) { ghosted = ''; return gGhost.replaceChildren(s('circle', { cx: leg[0], cy: leg[1], r: 0.4, class: 'b-ghostline' })); }

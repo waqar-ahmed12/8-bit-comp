@@ -372,6 +372,10 @@ test('Layout: a copy is wired like the original', (ok, eq) => {
   const chosen = all.filter(i => pick.has(i.id)), twin = L.seat(all, L.copy(all, chosen, 28, 0), L.onRail(all, chosen)); eq(L.fits(all, twin), '', 'fits beside the original');
   const l = lab([...all, ...twin]); l.run(5); const [s1, s2, d] = [twin.filter(i => i.t === 'switch')[0].id, twin.filter(i => i.t === 'switch')[1].id, twin.find(i => i.t === 'led').id];
   for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { l.flip(s1, a); l.flip(s2, b); eq([l.lit(d), l.lit('D1')], [!!(a || b), false], 'the copy works by itself'); }
+  // where a copy goes: a place with rows of its own, although there is room nearer. On a full board it says so
+  const pot = parse(POWER + 'pot RV1 1000 b20 0.5\nwire a20 T-19\nwire a22 T+22\nled D1 red d26 d28\nwire a28 T-28'), some = pot.filter(i => L.withWiring(pot, new Set(['RV1'])).has(i.id)), put = L.beside(pot, some, L.onRail(pot, some));
+  const rows = list => new Set(list.flatMap(i => i.t === 'board' ? [] : legs(i)).map(([x, y]) => strip(pot[0], x, y)).filter(k => k && !/:r/.test(k))); eq([some.length, put.own], [3, true]); eq([...rows(put.twin)].filter(k => rows(pot).has(k)), [], 'no shared row'); eq(L.fits(pot, put.twin), '');
+  const full = [...pot, ...range(63).flatMap(c => [[c, 7], [c, 14]].filter(([x, y]) => !rows(pot).has(strip(pot[0], x, y))).map(p => ({ id: 'F' + p, t: 'wire', p: [p, [p[0], p[1] + 1]] })))]; const tight = L.beside(full, some, L.onRail(full, some)); eq(tight.own, false, 'every row is in use'); ok(legs(tight.twin[0]).every(q => strip(pot[0], ...q)), 'but it does not end up on the table');
 });
 test('Layout: what fits and what does not', (ok, eq) => {
   const l = parse('supply V1 5\n74LS00 U1 f10\nwire a10 T+10'), u = l.find(i => i.id === 'U1'), at = (x, y, r = 0) => L.fits(l, [{ ...u, id: 'U9', x, y, r }]);

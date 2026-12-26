@@ -186,11 +186,12 @@ function copy(items, chosen, dx = 0, dy = 0) {
   return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
 }
 // Rails have a gap after every fifth hole. A wire that was plugged into a rail takes the nearest free hole of the rail it lands on.
-const onRail = (items, list) => { const boards = boardsOf(items); return list.map(it => it.p ? legs(it).map(([x, y]) => /:r/.test(hole(boards, x, y))) : null); };
+// For every leg: true in a rail, false in a row of five, null where there is no hole
+const onRail = (items, list) => { const boards = boardsOf(items); return list.map(it => legs(it).map(([x, y]) => { const k = hole(boards, x, y); return k && /:r/.test(k); })); };
 function seat(others, moving, rails, rough) {                                  // rough: do not lay the wires again, for a quick look
   const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]);
   return moving.map((it, n) => {
-    if (!rails[n]?.includes(true)) return it;
+    if (!it.p || !rails[n]?.includes(true)) return it;
     const p = [...it.p]; let moved = false;
     rails[n].forEach((on, end) => {
       if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at], [u0, v0] = p[p.length - 1 - at], far = ([u, v]) => Math.abs(u - x) + Math.abs(v - y) + (Math.abs(u - u0) + Math.abs(v - v0)) / 1000;     // of two holes that are equally near, the one towards the other end
@@ -198,6 +199,19 @@ function seat(others, moving, rails, rough) {                                  /
     });
     return !moved ? it : { ...it, p: it.t === 'wire' && !rough ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
   });
+}
+// A copy near the original: the first place where it fits, every leg that was in a hole finds one again (rails: from onRail), and its rows of five are its own.
+// If there is no such place, it shares rows with other parts.
+function beside(items, list, rails) {
+  const q = list.map(body), w = Math.ceil(Math.max(...q.map(q => q[2])) - Math.min(...q.map(q => q[0]))), tall = Math.ceil(Math.max(...q.map(q => q[3])) - Math.min(...q.map(q => q[1])));
+  const rows = l => { const boards = boardsOf([...items, ...l]); return l.flatMap(i => i.t === 'board' ? [] : legs(i)).map(([x, y]) => hole(boards, x, y)).filter(k => k && !/:r/.test(k)); }, taken = new Set(rows(items));
+  let second = null;
+  for (let k = 1; k < 30; k++) for (const [dx, dy] of [[2 * k, 0], [0, 2 * k], [w + 2 * k, 0], [0, tall + 2 * k]]) {
+    const twin = seat(items, copy(items, list, dx, dy), rails), own = !rows(twin).some(r => taken.has(r)), boards = boardsOf([...items, ...twin]);
+    if (!own && second || twin.some((it, n) => legs(it).some(([x, y], e) => rails[n][e] !== null && !hole(boards, x, y))) || fits(items, twin)) continue;
+    if (own) return { twin, own }; second = { twin, own };
+  }
+  return second;
 }
 // The parts inside, laid out on the bench at x, y. name: the item that is taken apart
 function unpack(items, it) { const m = MODULES[it.t], inner = lay(m.items).map(i => ({ ...i, ...it.set?.[i.id] })); return copy(items, inner, it.x, it.y); }
@@ -225,6 +239,6 @@ function check(list) {
   }
   return out;
 }
-return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, unpack, check, limit, LIMIT, boardsOf, last };
+return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, beside, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;

@@ -79,16 +79,17 @@
       </ul>
       <h3>Open bench</h3>
       <ul>
-        <li>Each part is made of a few simple curves. An LED is a bend at about 1.8 to 2.9 V, depending on its colour, behind a small resistance. A chip output is a voltage behind a resistance, with a current limit. Real parts differ more from one to the next.</li>
+        <li>Each part is made of a few simple curves. An LED is a bend at about 1.8 to 2.9 V, depending on its colour, behind a small resistance. A chip output is a voltage behind a resistance. Real parts differ more from one to the next.</li>
         <li>No two chips are alike: each one gets a small fixed difference in its switching points and delays. The size of that spread is assumed, not measured.</li>
-        <li>Heat builds up faster than in real life, so a part that would take a minute to die dies within seconds. The temperatures for smoke and death lie above the datasheet limits and are assumed.</li>
-        <li>Open inputs are pushed around by invented noise of up to about 0.16 V, like mains hum and radio. Real noise depends on the room and the wiring.</li>
-        <li>Wires and board contacts have no resistance, length or delay. Only switches and buttons are imperfect: they bounce for a few milliseconds.</li>
-        <li>There is no inductance and no crosstalk between wires. Capacitors are ideal, except that a large one leaks when its + leg is the wrong way round.</li>
+        <li>Damage comes from heat alone, and heat builds up faster than in real life, so a part dies within seconds. An LED smokes from about 70 mA and dies from about 90 mA, although its datasheet allows only 30 mA. A chip dies from about 9 V, although its datasheet allows only 7 V. A real part may die sooner, or live on with a hidden fault.</li>
+        <li>Open inputs are pushed around by invented noise: short random pushes of about 0.1 V, sometimes twice as much or more. An open input therefore reads low for a moment every few seconds. Real noise depends on the room and the wiring.</li>
+        <li>Switches and buttons bounce: the contact opens and closes a few times before it rests. How long is random: 1.5 milliseconds on average, 6.2 at most.</li>
+        <li>Wires and board contacts have no resistance, length or delay. There is no inductance and no crosstalk between wires. Real chips also want a small capacitor beside them against short dips in the supply. Here nothing dips, so nothing goes wrong without it.</li>
+        <li>Capacitors are ideal, except that a large one leaks when its + leg is the wrong way round.</li>
         <li>The supply holds its voltage up to 2 A, then gives no more.</li>
-        <li>The meter measures ohms with 2.5 V behind 2.5 kΩ. With the supply on, the reading is wrong, as it would be on a real meter.</li>
+        <li>The meter is a real part, too: 10 MΩ when it measures volts, half an ohm when it measures current. It measures ohms with 2.5 V behind 2.5 kΩ. With the supply on, that reading is wrong, as it would be on a real meter.</li>
         <li>The Probe tool above the bench reads the simulation directly and never disturbs anything. The probes in the probe workshop are real circuits: they draw current and can change what they touch.</li>
-        <li>When your computer cannot keep up, bench time runs slower than you chose, and the page says so.</li>
+        <li>When your computer cannot keep up, bench time runs slower than you chose, and the page says so. Probe versions 5 and 6 on the fast clock are such a case.</li>
         <li>Not there yet: the other chips, your own chips, a logic analyser, guided builds after the third, finished circuits to copy, a 3D view of the bench, and parts 3 to 5 of the probe.</li>
       </ul>
 
@@ -99,10 +100,10 @@
         <li><b>Flags.</b> Only ADD and SUB change them. After SUB, carry 1 means that A was not smaller.</li>
         <li><b>Assumed for the radio.</b> Both devices send with 0 dBm (1 milliwatt), the router with 20 dBm (100 milliwatts). The receiver adds 6 dB of noise, which gives −108 dBm in 1 MHz. The two devices meet every 30 milliseconds. A connection counts as lost after 1 second of silence. The name "8BIT" and the handle number 16 are made up.</li>
         <li><b>Assumed for distance.</b> The ITU formula with the value for offices (30). The document gives it for 1.8 to 2 GHz; here it is used at 2.4 GHz.</li>
-        <li><b>Open bench, chip outputs.</b> High: 3.65 V behind 100 Ω, 35 mA when shorted. Low: 0.15 V behind 25 Ω. From the SN74LS00 datasheet and TI's "Designing with logic" (SDYA009C).</li>
-        <li><b>Open bench, chip inputs.</b> 20 kΩ to VCC behind a diode, switching at about 1.1 V, so an open input rests at about 1.3 V and reads high most of the time. Chips work from 3.5 V and break above about 7 V.</li>
-        <li><b>Open bench, other parts.</b> Red LED 1.9 V at 10 mA, 30 mA at most (Kingbright WP7113ID). Resistors take 1/4 W (Yageo CFR). Buttons bounce for up to 5 ms (Omron B3F; Jack Ganssle measured 1.5 ms on average). 1N4148 diode 0.62 to 0.72 V at 5 mA (Vishay). LM339 comparator: 25 nA out of each input, 2 mV offset, 300 ns, output only pulls down (onsemi LM339/D).</li>
-        <li><b>Open bench, assumed.</b> What happens above the datasheet limits, the temperatures for smoke and death, the noise on open inputs, and the spread between chips.</li>
+        <li><b>Open bench, chip outputs.</b> High: 3.65 V behind 100 Ω, about 36 mA when shorted. With nothing on it, it reads 3.77 V. Low: 0.15 V behind 25 Ω, so 0.25 V at 4 mA and 0.35 V at 8 mA. After the SN74LS00 datasheet and TI's "Designing With Logic".</li>
+        <li><b>Open bench, chip inputs.</b> 20 kΩ to VCC behind a diode, switching at about 1.1 V. So an open input rests at about 1.3 V and reads high most of the time. Chips start to work at 3.5 V.</li>
+        <li><b>Open bench, other parts.</b> Red LED 1.9 V at 10 mA (Kingbright WP7113ID). Resistors take 1/4 W (Yageo CFR). Bounce after the measurements of Jack Ganssle; Omron promises at most 5 milliseconds for its B3F buttons. 1N4148 diode 0.62 to 0.72 V at 5 mA (Vishay). LM339 comparator: 25 nA out of each input, 2 mV offset, 300 ns, output only pulls down (onsemi LM339/D).</li>
+        <li><b>Open bench, assumed.</b> What happens above the datasheet limits, the temperatures for smoke and death, the noise on open inputs, the spread between chips, and the voltages of yellow, green, blue and white LEDs.</li>
       </ul>
 
       <h2 id="n-checked">What was checked</h2>
@@ -115,15 +116,14 @@
         <li><b>Radio link.</b> With losses from distance and Wi-Fi, every byte still arrives once and in the right order.</li>
         <li><b>This page.</b> A script clicked through every lesson, question, module and suggested fault, at laptop and at phone size. It compared the lights, wires and labels of the 3D board with the simulation.</li>
         <li><b>Not checked.</b> A real phone, a screen reader, and browsers other than Chrome's family.</li>
-        <li><b>Open bench.</b> Every chip on every input combination against the function table in its datasheet. 300 random resistor networks against a plain solver. 29 typical wiring mistakes, each with its result written down before the first run; where a guess was wrong, both are kept.</li>
-        <li><b>Probe.</b> Six versions at ten test points: 60 readings, compared with a table written before any of these circuits was run. Also how much each version disturbs what it touches, where it switches, and how short a pulse it catches.</li>
-        <li><b>The bench on this page.</b> A script uses every control of the bench: placing, wiring, moving, turning, copying, undo, the probe, the meter, damage, the clock, projects, files, the guided builds and the probe workshop. So far it has run in a simulated browser, not in a real one.</li>
+        <li><b>Open bench.</b> Every chip on every input combination against the function table in its datasheet. 300 random resistor networks against a plain solver. 29 typical wiring mistakes, each with its result written down before the first run: 24 came out as written, three were slips in measuring, and two guesses were wrong. Those two are kept, next to what really happened.</li>
+        <li><b>Probe.</b> Six versions at ten test points: 60 readings, compared with a table written before any of these circuits was run. At first 54 matched. The other six came from a wrong rule for "half as bright", which was corrected; the table and the circuits stayed as they were. Also checked: how much each version disturbs what it touches, where it switches, and how short a pulse it catches.</li>
+        <li><b>The bench on this page.</b> Every control was used by hand in a real browser (Microsoft Edge), with mouse, keys and finger, at laptop and at phone size. This found many faults, which are fixed. A script repeats the main steps.</li>
       </ul>
 
       <h2 id="n-sources">Sources</h2>
       <ul id="sourcelist"></ul>
       <p>The idea of building one module at a time and slowing the clock comes from Ben Eater's video series about an 8-bit breadboard computer. The drawings, the control logic and the texts here were made new for this page.</p>
-      <p>Also used for the open bench, without links here: Texas Instruments, "Designing with logic" (SDYA009C) and the LM339 datasheet (SLCS006); Kingbright WP7113ID (red LED); Yageo CFR (resistors); Omron B3F (buttons); Vishay 1N4148 (document 81857); Jack Ganssle's measurements of switch bounce, as quoted by EE Journal.</p>
     </article>
   </section>
 </main>

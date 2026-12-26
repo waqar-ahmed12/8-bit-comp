@@ -345,7 +345,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 /* On a smaller screen everything is one column, and the bench stays in view above the panel */
 @media (max-width: 1179px) {
   .b-wrap { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--board); border-radius: 8px; } .b-main { display: contents; }
-  .b-stage { position: sticky; top: 0; z-index: 2; flex: none; height: max(220px, 46vh); } .b-message { position: sticky; top: max(220px, 46vh); z-index: 2; margin-block: -4px; padding-block: 4px; background: var(--board); } .b-side :is(button, summary, input, select, .b-result) { scroll-margin-top: calc(max(220px, 46vh) + 64px); } .b-clock { order: 1; } .b-side { order: 2; border-radius: 0; }
+  .b-stage { position: sticky; top: 0; z-index: 2; flex: none; height: max(220px, 46vh); } .b-message { position: sticky; top: max(220px, 46vh); z-index: 2; max-width: none; margin-block: -4px; padding-block: 4px; background: var(--board); } .b-side :is(button, summary, input, select, .b-result) { scroll-margin-top: calc(max(220px, 46vh) + 64px); } .b-clock { order: 1; } .b-side { order: 2; border-radius: 0; }
 }
 @media (max-width: 700px) {
   .b-wrap { padding: 8px; } .b-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

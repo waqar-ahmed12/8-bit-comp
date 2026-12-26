@@ -539,11 +539,11 @@ class Bench {
   }
 
   /* ---------- Switches ----------
-     A contact does not close cleanly: it bounces for a moment. Returns when it has come to rest. */
+     A contact does not close cleanly: it bounces for a moment, 1.5 ms on average and 6.2 ms at most. Returns when it has come to rest. */
   chatter(c, on, t, most = 6.2e6) {
     const long = Math.min(most, -1.5e6 * Math.log(1 - this.rnd())), run = ++c.run, n = 2 * Math.floor(1 + 4 * this.rnd());
     const set = v => () => { if (c.run !== run || c.on === v) return; if (c.e?.isl) this.flow(c.e.isl); c.on = v; if (c.e) { c.e.on = v; this.changes++; this.what = c.e; if (c.e.a !== c.e.b) this.refresh(c.e.isl); } };
-    const times = range(n).map(() => t + long * this.rnd()).sort((a, b) => a - b);
+    const times = range(n).map(() => t + long * this.rnd()).sort((a, b) => a - b); times[n - 1] = t + long;
     this.plan(t, set(on)); times.forEach((x, i) => this.plan(x, set(i % 2 ? on : !on)));
     return times[n - 1];
   }

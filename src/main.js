@@ -44,20 +44,28 @@ ALU: arithmetic logic unit, the part that adds and subtracts. (add-subtract)
 Assembler: turns words such as LDA into bytes. (computer)
 ATT: attribute protocol. It names values with handles and carries them. (packet)
 Bit, byte: one 0 or 1; eight of them together. (register)
+Bounce: a contact opens and closes a few times before it rests. (bench)
+Breadboard: a board with holes for building without soldering. Five holes in a row are one piece of metal. (bench)
 Bus: eight wires that all modules share. (bus)
+Capacitor: stores a little charge, so its voltage cannot jump. (bench)
 Carry: the 1 that moves to the next column when a sum does not fit. (adders)
 Channel: a slice of the radio band. Low Energy has 40, each 2 MHz wide. (connect)
 Checksum, CRC: extra bits that show if a packet was damaged. (checksum)
 Clock: a signal that swings between 0 and 1 and tells all registers when to store. (flip-flop)
+Comparator: a chip that tells which of two voltages is higher. (bench)
+Conflict: two outputs pull the same wire in different directions. (bench)
 Connection event: one meeting of two connected devices on one channel. (hopping)
 Control logic: gates that switch on the right signals for each step of each instruction. (computer)
 Current: electric charge per second, in amperes. (led)
+Datasheet: the maker's description of a part, with its pins and limits. (bench)
 dBm: signal strength. 0 dBm is one milliwatt; 10 less is ten times weaker. (receive)
+Diode: lets current through in one direction only. (bench)
 Edge: the moment a signal changes. Rising edge: from 0 to 1. (flip-flop)
 Enable, load: an input that decides whether a new value is taken. (d-latch)
 Fetch: the first two steps of every instruction, which bring its byte from RAM. (computer)
 Flag: one stored bit about the last result, here carry and zero. (computer)
 Flip-flop: stores one bit exactly at the clock edge. (flip-flop)
+Floating: a wire that nothing holds high or low. (bench)
 Frequency: swings per second. One megahertz (MHz) is a million. (wave)
 Frequency shift keying: a 1 is sent as a slightly higher frequency, a 0 as a slightly lower one. (wave)
 Gate: a small circuit that makes one output bit from its input bits. (nor-gate)
@@ -67,8 +75,12 @@ Label: a name for an address in a program, such as "loop:". (computer)
 Latch: two gates that hold one bit. (sr-latch)
 LED: a small light that needs about 2 V and a resistor. (led)
 Memory address register: holds the address that the RAM is looking at. (computer)
+Meter: a tool that measures volts, current or ohms. (bench)
 Packet: a row of bits in a fixed order that is sent in one go. (packet)
+Potentiometer: a resistor with a third leg, which a knob moves along it. (bench)
+Probe: a tool that shows if a point is high or low. (bench)
 Program counter: holds the address of the next instruction. (computer)
+Rail: a long row of joined holes at the edge of a breadboard, for the supply. (bench)
 RAM: memory. Here 16 bytes, for the program and its data. (computer)
 Register: eight flip-flops that hold a byte. (register)
 Resistance: how strongly a part holds the current back, in ohms. (led)
@@ -94,6 +106,13 @@ $('#sourcelist').append(...[
   ['https://en.wikipedia.org/wiki/List_of_WLAN_channels', 'Wikipedia: list of WLAN channels', 'centre frequencies of Wi-Fi 1, 6 and 11'],
   ['https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.1238-0-199705-S!!PDF-E.pdf', 'Recommendation ITU-R P.1238 (PDF)', 'how a radio signal gets weaker indoors'],
   ...Object.values(BenchSim.CHIPS).filter(c => c.sheet).map(c => [c.sheet, `${c.name} datasheet (PDF)`, `pins, truth table and voltages of the ${c.about.toLowerCase()} on the open bench`]),
+  ['https://www.ti.com/lit/an/sdya009c/sdya009c.pdf', 'Texas Instruments, Designing With Logic (PDF)', 'how inputs and outputs of 74LS chips behave, on the open bench'],
+  ['https://www.ti.com/lit/ds/symlink/lm339.pdf', 'Texas Instruments LM339 datasheet (PDF)', 'the comparator, compared with the other maker'],
+  ['https://www.vishay.com/docs/81857/1n4148.pdf', 'Vishay 1N4148 datasheet (PDF)', 'the diode'],
+  ['https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf', 'Kingbright WP7113ID datasheet (PDF)', 'the red LED'],
+  ['https://cdn.sparkfun.com/assets/a/9/3/0/e/yageo-cfr_datasheet.pdf', 'Yageo CFR datasheet (PDF)', 'the resistors'],
+  ['https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf', 'Omron B3F datasheet (PDF)', 'the buttons'],
+  ['https://eejournal.com/article/ultimate-guide-to-switch-debounce-part-4', 'EE Journal: Ultimate guide to switch debounce, part 4', "Jack Ganssle's measurements of switch bounce"],
 ].map(([url, name, what]) => h('li', { html: cite(url, name) + ': ' + what })));
 
 /* ---------- Moving between the parts ---------- */
