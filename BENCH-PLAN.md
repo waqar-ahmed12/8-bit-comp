@@ -34,7 +34,7 @@ Order given by the user: (1) simulation and tests, (2) the bench with guided bui
 Parts, unlimited
 - [x] Endless bench, zoom and pan, as many parts as the computer can carry, a gentle warning when it gets slow
 - [x] Breadboards that can be joined. Clicking a hole highlights every hole connected to it
-- [x] A searchable drawer (the chips of step 1). Step 3 adds the rest: 74LS 10 11 14 20 21 27 30 47 74 76 85 107 112 138 139 148 151 153 157 161 163 164 165 173 181 189 191 193 244 245 273 283 373 374 377; EEPROM 28C16 and 28C256 with an editor, RAM 62256; 555, batteries, transistors, LED bars, 7-segment and 16x2 LCD displays, DIP switches, buzzer
+- [x] A searchable drawer (the chips of step 1). Step 3 adds the rest: 74LS 10 11 14 20 21 27 30 47 74 76 85 107 112 138 139 148 151 153 157 161 163 164 165 173 181 189 191 193 244 245 273 283 373 374 377; EEPROM 28C16 and 28C256 with an editor, RAM 62256; batteries, transistors, LED bars, 7-segment and 16x2 LCD displays, DIP switches, buzzer
 - [ ] (step 3) Make my own chip: select a circuit, name it, choose its pins, use it like a chip, also inside other chips. (Parts with a circuit inside are simulated already)
 - [x] Adding a chip needs only one data file: pins, behaviour, datasheet link
 
@@ -57,7 +57,7 @@ Building
 
 Ways to start
 - [x] Empty bench, no task: the default
-- [x] Guided builds, checked by behaviour, not by wiring: 1 LED and resistor, 2 OR gate, 3 SR latch. Step 3: 4 555 clock, 5 adder 74LS283, 6 subtraction 74LS86, 7 register from two 74LS173, 8 two registers on a bus through 74LS245, 9 program counter 74LS161, 10 RAM, then the full computer module by module; finished modules can be dropped in
+- [x] Guided builds, checked by behaviour, not by wiring: 1 LED and resistor, 2 OR gate, 3 SR latch. Added on request before step 3: 4 the 555 that blinks, 5 the 555 with a pulse button. Step 3: 6 adder 74LS283, 7 subtraction 74LS86, 8 register from two 74LS173, 9 two registers on a bus through 74LS245, 10 program counter 74LS161, 11 RAM, then the full computer module by module; finished modules can be dropped in
 - [ ] (step 3) Finished circuits to copy and ruin: traffic light, dice, digital clock, the 8-bit computer
 
 Tests

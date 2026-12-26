@@ -14,12 +14,15 @@ const quirk = name => { let x = 2166136261; for (let i = 0; i < name.length; i++
 const CHIPS = {};
 // c inputs of n are high
 // CMP: the first pin is above the second (such an output only pulls down or lets go). CLOCK: swings by itself.
-const KIND = { CMP: c => c > 0, CLOCK: () => false, NOT: c => c === 0, AND: (c, n) => c === n, NAND: (c, n) => c < n, OR: c => c > 0, NOR: c => c === 0, XOR: c => c % 2 === 1 };
+// TIMER: RESET low switches off, else TRIG low switches on, else THRES high switches off, else it stays. DRAIN: the same, but it only pulls down or lets go.
+const timer = (c, n, g) => { const [end, start, reset] = g.ins; return g.hold = reset.h && (!start.h || !end.h && g.hold); };
+const KIND = { CMP: c => c > 0, CLOCK: () => false, TIMER: timer, DRAIN: timer, NOT: c => c === 0, AND: (c, n) => c === n, NAND: (c, n) => c < n, OR: c => c > 0, NOR: c => c === 0, XOR: c => c % 2 === 1 };
 // How the pins of a family behave. low: volts it keeps, ohms behind that, most amperes. high: volts lost from VCC, ohms.
-// work: volts it needs to start, volts at which it stops. most: volts that break it.
+// work: volts it needs to start, volts at which it stops. most: volts that break it. sink: amperes into a low output that are too many, and the mA the datasheet promises.
 const FAMILY = {
-  LS: { low: [0.15, 25, 0.05], high: [1.35, 100], work: [3.5, 3.3], most: 7.2 },            // SN74LS00 datasheet, TI SDYA009C
-  LM339: { low: [0.05, 20, 0.013], high: null, work: [2, 1.9], most: 38 },                  // onsemi LM339/D: 130 mV at 4 mA, 16 mA typ. at 1.5 V
+  LS: { low: [0.15, 25, 0.05], high: [1.35, 100], work: [3.5, 3.3], most: 7.2, sink: [0.008, 8] },            // SN74LS00 datasheet, TI SDYA009C
+  LM339: { low: [0.05, 20, 0.013], high: null, work: [2, 1.9], most: 38, sink: [0.016, 6] },                  // onsemi LM339/D: 130 mV at 4 mA, 16 mA typ. at 1.5 V
+  NE555: { low: [0.05, 11, 0.2], high: [1.2, 5], work: [4, 3.8], most: 18, sink: [0.2, 200] },   // TI SLFS022K: 0.1 V at 5 mA, 0.15 V at 8 mA, high 3.3 V at 100 mA. It promises to work from 4.5 V
 };
 function defineChip(d) {
   const bad = why => { throw Error(`Chip ${d.name}: ${why}`); }, pins = d.pins.trim().split(/\s+/);
@@ -30,7 +33,7 @@ function defineChip(d) {
     if (!KIND[m[2]]) bad(`unknown gate ${m[2]}`);
     return { out: pin(m[1]), kind: m[2], in: m[3] ? m[3].split(/\s*,\s*/).map(pin) : [] };
   });
-  CHIPS[d.name] = { load: 1, family: 'LS', ...d, pins, gates, vcc: pin('VCC'), gnd: pin('GND'), ins: [...new Set(gates.flatMap(g => g.kind === 'CMP' ? [] : g.in))] };
+  CHIPS[d.name] = { load: 1, family: 'LS', ...d, pins, gates, vcc: pin('VCC'), gnd: pin('GND'), ins: [...new Set(gates.flatMap(g => g.kind === 'CMP' ? [] : g.in))].map(i => { const l = d.levels?.[pins[i]]; return Array.isArray(l) ? [i, pin(l[0]), l[1]] : [i, -1, l]; }), inside: (d.inside || []).map(([a, b, r]) => [pin(a), pin(b), r]) };
 }
 
 /* ---------- Parts with a circuit inside ----------
@@ -237,10 +240,11 @@ class Part {
       this.chip = d; this.live = false; this.v = 0;
       this.family = FAMILY[d.family]; this.pads = [];
       // What an input compares: its pin with ground and the switching point; in a comparator two pins with each other, 2 mV typ. off
-      const input = (pin, ref) => { const q = { pin, ref, part: this, h: 0, th: ref < 0 ? 1.1 + 0.05 * quirk(`${it.id}.${pin}`) : 0.002 * quirk(`${it.id}.${pin}`), node: 0, gnd: 0, gates: [] }; this.ins.push(q); return q; };
-      this.ins = []; d.ins.forEach(pin => input(pin, -1));
+      // k: it is compared with this part of the other pin's voltage
+      const input = (pin, ref, k = ref < 0 ? 1.1 : 1) => { const q = { pin, ref, k, part: this, h: 0, th: ref < 0 ? k + 0.05 * quirk(`${it.id}.${pin}`) : 0.002 * quirk(`${it.id}.${pin}`), node: 0, gnd: 0, gates: [] }; this.ins.push(q); return q; };
+      this.ins = []; d.ins.forEach(q => input(...q));
       this.gates = d.gates.map((g, k) => {
-        const q = 1 + 0.15 * quirk(`${it.id}/${k}`), o = { part: this, pin: g.out, kind: g.kind, is: KIND[g.kind], open: !this.family.high, ins: g.kind === 'CMP' ? [input(g.in[0], g.in[1])] : g.in.map(i => this.ins.find(x => x.pin === i)), out: OFF, next: OFF, due: -1, n: 0, rate: 0, ns: [d.delay[1] * q, d.delay[0] * q, d.delay[0] * q], node: 0, hi: null, lo: null, hz: 0, swing: 0, beats: 0 };
+        const q = 1 + 0.15 * quirk(`${it.id}/${k}`), o = { part: this, pin: g.out, kind: g.kind, is: KIND[g.kind], open: !this.family.high || g.kind === 'DRAIN', hold: 0, ins: g.kind === 'CMP' ? [input(g.in[0], g.in[1])] : g.in.map(i => this.ins.find(x => x.pin === i)), out: OFF, next: OFF, due: -1, n: 0, rate: 0, ns: [d.delay[1] * q, d.delay[0] * q, d.delay[0] * q], node: 0, hi: null, lo: null, hz: 0, swing: 0, beats: 0 };
         o.ins.forEach(i => i.gates.push(o));
         return o;
       });
@@ -329,8 +333,9 @@ class Bench {
           if (q.ref < 0) p.pads.push(el('input', q.node, p.gnd, p, { r: 20000 / p.chip.load, th: q.th, vcc: p.v, most: F.most, pin: q.pin }));
           else for (const k of [q.pin, q.ref]) p.pads.push(el('sense', n[k], p.gnd, p, { vcc: p.v, pin: k }));
         }
+        for (const [a, c, r] of p.chip.inside) el('ohm', n[a], n[c], p, { r });
         for (const g of p.gates) {
-          g.hi = F.high ? el('high', p.vcc, g.node, p, { on: g.out === 1, v0: F.high[0], r: F.high[1] }) : null;
+          g.hi = !g.open ? el('high', p.vcc, g.node, p, { on: g.out === 1, v0: F.high[0], r: F.high[1] }) : null;
           g.lo = el('low', g.node, p.gnd, p, { on: g.out === 0, v0: F.low[0], r: F.low[1], top: F.low[2], th: knee(-F.low[0], 0.02), most: F.most });
           if (g.kind === 'CLOCK' && g.hz !== (it.hz || 1)) { g.hz = it.hz || 1; this.beat(g); }
         }
@@ -380,7 +385,7 @@ class Bench {
     this.of = new Array(N).fill(null); this.groups = []; this.trunk = []; this.moving = new Set(); this.drift = new Float64Array(N); this.stiff = new Float64Array(N);
     for (let n = 0; n < N; n++) {
       if (hub[n] || this.of[n] || !touch[n].length) continue;
-      const g = { nodes: [n], els: [], hubs: [], drivers: [], inputs: [], caps: [], spare: undefined, rest: true, at: this.t, turn: 0, cache: new Map(), now: null, since: this.t, solver: null, soft: false, seen: [], calm: 0 };
+      const g = { nodes: [n], els: [], hubs: [], drivers: [], inputs: [], caps: [], spare: undefined, rest: true, at: this.t, turn: 0, cache: new Map(), now: null, since: this.t, solver: null, step: 0.08, soft: false, seen: [], calm: 0 };
       this.of[n] = g; this.groups.push(g);
       for (const k of g.nodes) for (const e of touch[k]) {
         if (e.isl === g) continue;
@@ -391,7 +396,7 @@ class Bench {
       }
     }
     for (const e of els) if (!e.isl) this.trunk.push(e);
-    for (const q of this.inputs) for (const g of new Set([this.of[q.node], this.of[q.gnd]])) g?.inputs.push(q);
+    for (const q of this.inputs) for (const g of new Set([this.of[q.node], this.of[q.gnd]])) if (g) { g.inputs.push(q); if (q.part.chip.levels) g.step = 0.01; }
     for (const p of this.chips) for (const n of [p.vcc, p.gnd]) if (this.of[n]) this.of[n].soft = true;   // a chip without a proper supply
     // 0 volts is the - terminal of the first supply in each circuit
     const up = range(N), root = k => { while (up[k] !== k) k = up[k] = up[up[k]]; return k; }, done = new Set();
@@ -410,8 +415,8 @@ class Bench {
       for (const p of chips) {
         const v = V[p.vcc] - V[p.gnd], live = v > p.family.work[+p.live];
         if (Math.abs(v - p.v) > 1e-3) { p.v = v; again = true; for (const e of p.pads) e.vcc = v; }
-        if (live !== p.live) { p.live = live; again = true; if (!live) for (const g of p.gates) { g.next = OFF; g.due = -1; this.put(g, OFF); } }
-        const up = p.gates.filter(g => g.out === 1).length / p.gates.length, s = p.chip.supply;
+        if (live !== p.live) { p.live = live; again = true; if (!live) for (const g of p.gates) { g.next = OFF; g.due = -1; g.hold = 0; this.put(g, OFF); } }
+        const push = p.gates.filter(g => !g.open), up = push.filter(g => g.out === 1).length / (push.length || 1), s = p.chip.supply;
         p.rail.v0 = (s[1] + (s[0] - s[1]) * up) / 1000;
       }
       if (!again) break;
@@ -458,7 +463,7 @@ class Bench {
     this.look();
     this.read(g.inputs);
   }
-  /* Capacitors: such a group goes on changing after an output has switched. It is followed in steps of about 80 millivolts. */
+  /* Capacitors: such a group goes on changing after an output has switched. It is followed in steps of about 80 millivolts, or 10 where a timer waits for an exact voltage. */
   // Bring the group to this moment, with its outputs as they have been so far
   flow(g) {
     const ns = this.t - g.at, { V } = this; if (ns <= 0) return 0;
@@ -473,7 +478,7 @@ class Bench {
     if (moved === undefined) { moved = 0; for (const e of g.caps) moved = Math.max(moved, Math.abs(this.V[e.a] - this.V[e.b] - e.u)); }
     const turn = ++g.turn, build = this.build, pace = moved / ns;
     g.rest = pace * 1e9 < 1e-4; if (g.rest) return;
-    this.plan(this.t + Math.max(1, Math.min(1e9, 0.08 / pace)), () => { if (build === this.build && turn === g.turn) this.move(g); });
+    this.plan(this.t + Math.max(1, Math.min(1e9, g.step / pace)), () => { if (build === this.build && turn === g.turn) this.move(g); });
   }
   move(g) {
     const from = g.at, m = this.flow(g); this.next(g, this.t - from, m);
@@ -485,12 +490,12 @@ class Bench {
   /* ---------- Gates ---------- */
   read(list) {
     const { V, noise } = this;
-    for (const q of list) { const h = V[q.node] + noise[q.node] - V[q.gnd] - noise[q.gnd] > q.th ? 1 : 0; if (h !== q.h) { q.h = h; if (q.part.live) for (const g of q.gates) this.judge(g); } }
+    for (const q of list) { const ref = V[q.gnd] + noise[q.gnd], zero = V[q.part.gnd], h = V[q.node] + noise[q.node] - (q.ref < 0 ? ref : zero + q.k * (ref - zero)) > q.th ? 1 : 0; if (h !== q.h) { q.h = h; if (q.part.live) for (const g of q.gates) this.judge(g); } }
   }
   // What should this output be, and when will it get there? A pulse shorter than the delay is swallowed.
   judge(g) {
     let c = 0; for (const q of g.ins) c += q.h;
-    const want = g.kind === 'CLOCK' ? g.swing : g.is(c, g.ins.length) ? g.open ? OFF : 1 : 0;
+    const want = g.kind === 'CLOCK' ? g.swing : g.is(c, g.ins.length, g) ? g.open ? OFF : 1 : 0;
     if (want === g.next) return;
     g.next = want;
     if (want === g.out) { g.due = -1; return; }
@@ -571,11 +576,11 @@ class Bench {
     }
     this.plan(this.t + this.pause(), () => { if (build === this.build) this.stir(); });
   }
-  // Ohms between this net and whatever holds it
+  // Ohms between this net and whatever holds it. A capacitor holds, too: the noise comes through a few picofarads, next to which it is huge
   ease(n) {
     const g = this.of[n]; if (!g) return 0;
     const z = g.now.z ||= new Map(); let r = z.get(n);
-    if (r === undefined) { const s = g.solver ||= new Solver(g.nodes, g.els, this.leak), y = new Float64Array(s.n), k = g.nodes.indexOf(n); s.load(this.V); s.factor(); y[k] = 1; z.set(n, r = s.back(y)[k]); }
+    if (r === undefined) { const s = g.solver ||= new Solver(g.nodes, g.els, this.leak), y = new Float64Array(s.n), k = g.nodes.indexOf(n); for (const e of g.caps) e.h = 1e-6; s.load(this.V); s.factor(); y[k] = 1; z.set(n, r = s.back(y)[k]); }
     return r;
   }
 

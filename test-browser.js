@@ -1,6 +1,6 @@
 'use strict';
 /* Works the page like a person: real mouse, keys and finger in the installed Edge or Chrome, at laptop and at phone size.
-   node test-browser.js         everything, about 7 minutes. Exits with code 1 if anything fails
+   node test-browser.js         everything, about 10 minutes. Exits with code 1 if anything fails
    node test-browser.js phone   only the tests with this word in their name. "speed" gives the speed table
    Pictures to look at go to the folder "bench-shots" among the temporary files. */
 const fs = require('fs'), os = require('os'), path = require('path'), { start } = require('./browser/cdp.js'), { hands, SHOTS } = require('./browser/hand.js'), wanted = require('./probe-expect.js');
@@ -19,7 +19,7 @@ const lit = (H, id) => H.until(async () => await H.lamp(id) > 0.4, id + ' is lit
 /* ---------- Laptop ---------- */
 test('Laptop: an empty bench, the drawer and its search', {}, async ({ btn, items, field, all, seen, text }, { eq, ok }) => {
   eq(await items(), [], 'items'); ok(await seen('.b-empty'), 'the empty bench says so'); await btn('Drawer');
-  const entries = '#bp-drawer .b-entries button', full = await all(entries); for (const t of ['Breadboard', 'Supply', '74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86', 'Resistor', 'LED', 'Capacitor', 'Diode', 'Potentiometer', 'Switch', 'Button', 'Probe6']) ok(full.some(e => e.startsWith(t)), t + ' is in the drawer');
+  const entries = '#bp-drawer .b-entries button', full = await all(entries); for (const t of ['Breadboard', 'Supply', '74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86', 'NE555', 'Resistor', 'LED', 'Capacitor', 'Diode', 'Potentiometer', 'Switch', 'Button', 'Probe6']) ok(full.some(e => e.startsWith(t)), t + ' is in the drawer');
   await field('#bp-drawer input', 'nand'); eq((await all(entries)).map(t => t.split(':')[0]), ['74LS00'], 'search for nand');
   await field('#bp-drawer input', '330'); eq(await all(entries), ['Resistor 330 Ω'], 'search for 330');
   await field('#bp-drawer input', 'xyz'); eq([await all(entries), await text('#bp-drawer .b-drawer')], [[], 'The drawer has nothing with that name yet.'], 'search for nonsense');
@@ -35,6 +35,30 @@ test('Laptop: build 1 from nothing, click by click', {}, async (H, { eq, ok }) =
   const got = await items(); eq(got.map(i => i.t), ['board', 'supply', 'resistor', 'led', 'wire', 'wire', 'wire']); eq(got.slice(4).map(i => i.color), ['red', 'black', 'black'], 'supply wires get their colour by themselves');
   await btn('Guided builds'); eq((await verdict(H, 1).catch(async () => { await btn('1. ', build(1)); return verdict(H, 1); })).startsWith('It works.'), true, 'the check'); await lit(H, 'D1'); await H.shot('laptop build 1');
 });
+
+// How long an LED is lit and dark, seen on the screen: seconds of bench time between the changes
+const watch = async (H, id, changes) => { const out = []; let was = await H.lamp(id) > 0.2, t = null; await H.until(async () => { const on = await H.lamp(id) > 0.2, now = await H.time(); if (on !== was) { if (t !== null) out.push([+was, (now - t) / 1e9]); was = on; t = now; } return out.length >= changes; }, id + ' changes ' + changes + ' times', 15000); return out; };
+test('Laptop: the 555 that blinks, built from nothing click by click', {}, async (H, { eq, ok }) => {
+  const { btn, click, items, hole, p, text, sleep } = H; await btn('Drawer'); await btn('Breadboard, 830'); await click([30, 9.5]); await btn('Supply, 5 V'); await click([-8, 5]); await p.key('Escape'); await p.key('f');
+  const [bd, V] = await items(), h = n => hole(n).map((v, k) => v + [bd.x, bd.y][k]), two = async (name, a, z) => { await btn(name); await click(h(a)); await click(h(z)); };
+  await btn('NE555'); await click([bd.x + 10.5, bd.y + 9.5]); const U = (await items()).find(i => i.t === 'NE555'); eq([U.x - bd.x, U.y - bd.y], [9, 11], 'pin 1 is in f10');
+  await two('Resistor 10 kΩ', 'T+17', 'b17'); await two('Resistor 68 kΩ', 'c17', 'c22'); await two('Capacitor 10 µF', 'd22', 'd25'); await two('Resistor 330', 'h12', 'h18'); await two('LED, red', 'g18', 'g20'); await p.key('Escape');
+  await btn('Wire', '.b-tools'); for (const [a, z] of [[[V.x, V.y], h('T+3')], [[V.x, V.y + 3], h('T-3')], ...[['T+60', 'B+60'], ['T-61', 'B-61'], ['a10', 'T+10'], ['j10', 'B-10'], ['j13', 'B+13'], ['a11', 'a17'], ['b12', 'b22'], ['g11', 'd12'], ['a25', 'T-25'], ['j20', 'B-21']].map(w => w.map(h))]) { await click(a); await click(z); }
+  await p.key('Escape'); const t = await watch(H, 'D1', 4); for (const [on, s] of t) ok(s > (on ? 0.49 : 0.42) && s < (on ? 0.61 : 0.55), `${on ? 'lit' : 'dark'} for ${s.toFixed(2)} s`);
+  await btn('Guided builds'); await btn('4. ', build(4)); ok((await verdict(H, 4)).startsWith('It works. D1 blinks by itself'), 'the check'); await H.shot('laptop build 4');
+  await click([bd.x + 10.5, bd.y + 9.9]); await btn('Part'); const g = await text('.b-gatelist'); ok(g.includes('OUT') && g.includes('DISCH') && g.includes('times'), g); await btn('Explain what is happening here'); ok((await text('.b-explain')).includes('1.7 V for TRIG and 3.3 V for THRES'), 'explained'); await H.shot('laptop 555 inside');
+  await click([bd.x + 18.5, bd.y + 6]); await H.field('.b-props input', '33000'); eq((await items()).find(i => i.t === 'resistor' && i.ohm === 33000)?.id, 'R2', 'R2 changed'); await watch(H, 'D1', 1); const quick = (await watch(H, 'D1', 8)).reduce((a, [, s]) => a + s, 0) / 4; ok(quick > 0.48 && quick < 0.58, `twice as fast: one blink in ${quick.toFixed(2)} s, by hand 0.53`);
+});
+const pulse = async (H, { eq, ok }) => {
+  await finished(H, 5); await H.sleep(500); await dark(H, 'D1'); const P = await H.item('P1'), cap = await H.at(P.x + 1, P.y - 1.5);
+  for (let k = 0; k < 2; k++) { await H.hold(cap, () => H.sleep(120)); const t = await H.time(); await lit(H, 'D1'); await dark(H, 'D1'); const s = (await H.time() - t) / 1e9; ok(s > 0.75 && s < 1.3, `goes out ${s.toFixed(2)} s after letting go`); }
+  await H.shot(`${H.phone ? 'phone' : 'laptop'} build 5`);
+};
+test('Laptop: the 555 with a pulse button', {}, async (H, t) => {
+  await pulse(H, t); await H.btn('Guided builds'); t.ok((await verdict(H, 5)).includes('for 1.1 s'), 'the check');
+  const P = await H.item('P1'); await H.click([P.x, P.y - 0.4]); await H.btn('Part'); await H.btn('Keep pressed'); await H.sleep(2500); t.ok(await H.lamp('D1') > 0.4, 'stays lit while the button is kept pressed'); await H.btn('Keep pressed'); await dark(H, 'D1');
+});
+test('Phone: the 555 with a pulse button', PHONE, pulse);
 
 test('Laptop: what does not fit is refused, with the reason', {}, async (H, { eq }) => {
   const { btn, click, items, msg, put, p } = H; await put('board B1 0 0 63\n74LS00 U1 f10\nresistor R1 330 a40 a45\nled D1 red b45 b47'); const count = async () => (await items()).length, n = await count(); await btn('Drawer');

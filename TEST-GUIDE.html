@@ -238,7 +238,7 @@ textarea { display: block; width: 100%; min-height: 76px; margin: 4px 0 14px; pa
 </div>
 </details>
 
-<section><h2>More tests, if the power is still off</h2><p style="margin:0">About one hour for all seven. Do only those you like.</p></section>
+<section><h2>More tests, if the power is still off</h2><p style="margin:0">About an hour and a half for all nine. Do only those you like. Tests 13 and 14 are the new 555 timer.</p></section>
 
 <details name="test" data-min="5">
 <summary><h3>One missing wire</h3></summary>
@@ -355,13 +355,47 @@ textarea { display: block; width: 100%; min-height: 76px; margin: 4px 0 14px; pa
 </div>
 </details>
 
+<details name="test" data-min="15">
+<summary><h3>The 555 that blinks by itself</h3></summary>
+<div class="in">
+<ol>
+<li>Open <b>Guided builds</b>, then <b>4. 555 timer that blinks by itself</b>. Press <b>Show the finished circuit</b>.
+<p class="see"><b>You see:</b> the LED goes on and off about once per second. You touch nothing.</p></li>
+<li>Press <b>Check my build</b>.
+<p class="see"><b>You see:</b> “It works. D1 blinks by itself: 0.55 s lit, then 0.48 s dark.”</p></li>
+<li>Click the chip and open <b>Part</b>.
+<p class="see"><b>You see:</b> under “Inside, as it is now” the voltage at THRES and TRIG climbs to about 3.3 V and falls to about 1.7 V, again and again. OUT changes at each end.</p></li>
+<li>Click the resistor <b>R2</b>. On the right, change <b>Ohms</b> to 33000 and press Enter.
+<p class="see"><b>You see:</b> it blinks about twice as fast.</p></li>
+<li>Now build it yourself: open <b>Guided builds</b> again, press <b>Start on an empty bench</b> and follow the steps there. Then press <b>Check my build</b>.
+<p class="see"><b>You see:</b> “It works.” If it says “Not yet”, open <b>Part</b> and press <b>Why isn't it working?</b></p></li>
+</ol>
+</div>
+</details>
+
+<details name="test" data-min="10">
+<summary><h3>The 555 with a pulse button</h3></summary>
+<div class="in">
+<ol>
+<li>Open <b>Guided builds</b>, then <b>5. 555 timer with a pulse button</b>. Press <b>Show the finished circuit</b>.
+<p class="see"><b>You see:</b> the LED is dark and stays dark.</p></li>
+<li>Click the round button on the board once, quickly.
+<p class="see"><b>You see:</b> the LED lights for about one second and goes out by itself.</p></li>
+<li>Hold the button down for three seconds, then let go.
+<p class="see"><b>You see:</b> the LED stays lit while you hold it. It goes out when you let go, or up to about one second later. A real 555 does the same: a pressed button counts more than the full capacitor, and the bouncing contact can start one more pulse.</p></li>
+<li>Click the resistor <b>R1</b>. On the right, change <b>Ohms</b> to 300000 and press Enter. Click the button once.
+<p class="see"><b>You see:</b> the LED stays lit for a little more than three seconds.</p></li>
+</ol>
+</div>
+</details>
+
 <section style="margin-top:14px">
 <h2>This is normal</h2>
 <p>You do not need to report these:</p>
 <ul>
 <li>A lamp flickers or flashes for a moment when a chip has an open input, or when a probe touches nothing. A loose wire picks up noise, in real life too.</li>
 <li>Probe versions 5 and 6 on <b>fast clock</b>: the page says “Your computer cannot keep up”, and bench time is slower.</li>
-<li>The drawer has only six logic chips. More come after your test, not before.</li>
+<li>The drawer has only six logic chips and the NE555 timer. More come after your test, not before.</li>
 <li>On the phone, the page may say that it does not keep your benches. That happens when it was opened from a file.</li>
 </ul>
 </section>

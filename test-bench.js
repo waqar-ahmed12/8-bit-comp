@@ -252,6 +252,48 @@ test('Probe: clocks from 1 to 10,000 swings per second, and one single pulse', (
   rows.push(`      the pulse was ${long.toFixed(0)} ns long`); return rows.join('\n');
 });
 
+/* ---------- The 555 ----------
+   Expected values from the TI datasheet SLFS022K: table 6-1, chapter 5.5, and t = 0.693 (RA + RB) C, 0.693 RB C, 1.1 R C */
+const T555 = POWER + 'NE555 U1 f10\nwire a10 T+10\nwire j10 B-10\n';
+test('555: every line of the function table, and RESET before TRIG before THRES', (ok, eq, near) => {
+  const go = (l, trig, thres, reset) => { l.b.load(base.map(i => i.id === 'V2' ? { ...i, volts: trig } : i.id === 'V3' ? { ...i, volts: thres } : i.id === 'V4' ? { ...i, volts: reset } : i)); l.run(1); return [+(l.volt('U1.OUT') > 2.5), +(l.volt('U1.DISCH') > 2.5)]; };
+  const base = parse(T555.replace('V1 5', 'V1 5\nsupply V2 5\nsupply V3 5\nsupply V4 5') + 'resistor R1 1000 a11 T+11\nwire V2- V1-\nwire V3- V1-\nwire V4- V1-\nwire V2+ j11\nwire V3+ a12\nwire V4+ j13\nresistor R2 100 g13 B-13'), l = lab(base, { noise: false });
+  const N = 1.5, P = 2, LO = 3, HI = 3.7;                                        // around 1.67 V and 3.33 V
+  eq(go(l, P, HI, 5), [0, 0], 'THRES high'); eq(go(l, P, LO, 5), [0, 0], 'kept low'); eq(go(l, N, LO, 5), [1, 1], 'TRIG low'); eq(go(l, P, LO, 5), [1, 1], 'kept high'); eq(go(l, N, HI, 5), [1, 1], 'TRIG low wins over THRES high');
+  eq(go(l, P, HI, 5), [0, 0], 'THRES ends it'); eq(go(l, N, LO, 0.2), [0, 0], 'RESET wins over TRIG'); eq(go(l, P, LO, 5), [0, 0], 'stays off after RESET'); go(l, N, LO, 5); eq(go(l, P, LO, 5), [1, 1], 'on'); eq(go(l, P, LO, 0.2), [0, 0], 'RESET switches off'); eq(go(l, P, LO, 1.1), [0, 0], 'RESET high again, at 1.1 V');
+});
+test('555: voltages and currents against the datasheet', (ok, eq, near) => {
+  const out = (more, volts = 5) => { const l = lab(T555.replace('V1 5', 'V1 ' + volts) + 'wire j13 B+13\n' + more, { noise: false }); l.run(5); l.b.solveAll(); l.b.solveAll(); l.run(5); return l; }, ON = 'wire j11 B-11\nwire a12 T-12\n', OFFX = 'wire j11 B+11\nwire a12 T+12\n';
+  let l = out(ON); near(l.volt('U1.CONT'), 3.3, 3.37, 'CONT open'); near(l.mA('V1'), 1.6, 3, 'mA, output high (typ. 2)');
+  l = out(ON, 15); near(l.volt('U1.CONT'), 9.9, 10.1, 'CONT open at 15 V'); ok(!l.dead('U1'), '15 V is allowed');
+  l = out(ON + 'resistor R1 33 j12 B-12'); near(-l.pin('U1.OUT'), 90, 110, 'mA'); near(l.volt('U1.OUT'), 3.1, 3.5, 'high at 100 mA (typ. 3.3)');
+  l = out(OFFX + 'resistor R1 980 j12 B+12'); near(l.pin('U1.OUT'), 4.9, 5.1, 'mA'); near(l.volt('U1.OUT'), 0.07, 0.14, 'low at 5 mA (typ. 0.1)'); near(l.mA('V1') - l.pin('U1.OUT'), 2.4, 4, 'mA, output low (typ. 3)');
+  l = out(OFFX + 'resistor R1 606 a11 T+10'); near(l.volt('U1.DISCH'), 0.11, 0.19, 'DISCH at 8 mA (typ. 0.15)');
+  l = lab(T555 + ON, { noise: false }); l.run(5); near(l.volt('U1.RESET'), 0.7, 1.1, 'open RESET'); l = lab(T555 + 'wire j13 B-12', { noise: false }); l.run(5); near(-l.pin('U1.RESET'), 0.3, 0.5, 'mA out of RESET at 0 V (typ. 0.4)');
+});
+const astable = (ra, rb, uf) => T555 + `wire j13 B+13\nresistor RA ${ra} a11 T+11\nresistor RB ${rb} c11 c12\nwire g11 d12\ncap C1 ${uf} a12 T-12`, mono = (r, uf) => T555 + `wire j13 B+13\nresistor RA ${r} a11 T+11\nwire b11 b12\ncap C1 ${uf} a12 T-12\nresistor RT 10000 g11 B+11\nbutton P1 f30\nwire i11 j30\nwire j32 B-33`;
+// seconds between the changes of OUT
+const edges = (l, n, most = 1e12) => { const g = l.part('U1').gates[0], out = [], end = l.b.t + most; let was = g.out, t = l.b.t; while (out.length < n && l.b.t < end) { l.b.tick(); if (g.out !== was) { out.push([was, (l.b.t - t) / 1e9]); was = g.out; t = l.b.t; } } return out; };
+test('555: the times follow the formulas of the datasheet', (ok, eq, near) => {
+  const rows = [];
+  for (const [ra, rb, uf] of [[10000, 68000, 10], [1000, 10000, 0.1], [100000, 100000, 1], [4700, 1000, 10], [1000, 47000, 0.01]]) {
+    const l = lab(astable(ra, rb, uf), { seed: 3 }); l.run(1); const e = edges(l, 8).slice(3), t = on => { const x = e.filter(q => q[0] === on).map(q => q[1]); return x.reduce((a, b) => a + b) / x.length; }, H1 = 0.693 * (ra + rb) * uf / 1e6, d = 0.05 + 11 * 5 / ra, L0 = Math.log((10 / 3 - d) / (5 / 3 - d)) * rb * uf / 1e6;      // DISCH does not reach 0 V: d is what it keeps, 11 ohms and the current through RA
+    near(t(1) / H1, 0.97, 1.03, `high, ${ra} ${rb} ${uf}`); near(t(0) / L0, 0.97, 1.03, `low, ${ra} ${rb} ${uf}`); rows.push(`      ${ra} and ${rb} ohms, ${uf} µF: ${(t(1) * 1e3).toPrecision(4)} ms high (formula ${(H1 * 1e3).toPrecision(4)}), ${(t(0) * 1e3).toPrecision(4)} ms low (${(L0 * 1e3).toPrecision(4)})`);
+  }
+  for (const volts of [5, 9, 15]) for (const [r, uf] of [[100000, 10], [10000, 1]]) { const l = lab(mono(r, uf).replace('V1 5', 'V1 ' + volts), { seed: 5 }); l.run(500); eq(l.part('U1').gates[0].out, 0, 'waits'); l.b.flip('P1', 1); const g = l.part('U1').gates[0]; while (g.out !== 1) l.b.tick(); const t = l.b.t; l.b.run(3e6); l.b.flip('P1', 0); while (g.out !== 0) l.b.tick(); near((l.b.t - t) / 1e9 / (1.1 * r * uf / 1e6), 0.97, 1.03, `pulse at ${volts} V`); }
+  return rows.join('\n');
+});
+test('555: held button, no false starts, noise', (ok, eq, near) => {
+  // held down longer than the pulse: OUT stays on until it is let go (THRES counts less than TRIG)
+  const l = lab(mono(100000, 10)); l.run(300); l.b.flip('P1', 1); l.run(4000); eq(l.part('U1').gates[0].out, 1, 'still on while pressed'); l.b.flip('P1', 0); l.run(3000); eq(l.part('U1').gates[0].out, 0, 'off some time after letting go');
+  let starts = 0; for (let k = 0; k < 20; k++) { const q = lab(mono(100000, 10), { seed: k }); q.run(30000); starts += q.part('U1').gates[0].out === 1; } eq(starts, 0, 'nobody presses: nothing happens in 30 s');
+  // without the resistor at TRIG the open pin drifts, and the help names it
+  const m = lab(mono(100000, 10).replace(/resistor RT.*\n/, '')); m.run(2000); ok(H.why(m.b).some(f => f.cause.includes('TRIG') && f.cause.includes('10 kΩ')), 'the missing resistor is named: ' + JSON.stringify(H.why(m.b)));
+  const r = lab(astable(10000, 68000, 10).replace('wire j13 B+13\n', '')); r.run(2000); ok(H.why(r.b).some(f => f.cause.includes('RESET')), 'an open RESET is named');
+  const t = lab(T555.replace('NE555 U1 f10', 'NE555 U1 f10 turned')); t.run(100); ok(H.why(t.b).some(f => f.cause.includes('{U1}') && f.cause.includes('GND (pin 1)')), 'turned round: ' + JSON.stringify(H.why(t.b)));
+  const h = lab(T555.replace('V1 5', 'V1 25') + 'wire j13 B+13'); ok(h.until(() => h.dead('U1'), 60) < 60, 'dies at 25 V');
+});
+
 /* ---------- Correct circuits ---------- */
 test('Correct circuits work: half adder, 2-bit adder, latch', (ok, eq) => {
   let l = lab(mistakes.half('74LS86')); for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { l.flip('S1', a); l.flip('S2', b); eq(l.lit('D1') + 2 * l.lit('D2'), a + b, `${a} + ${b}`); }
@@ -423,6 +465,8 @@ test('Guided builds: the finished circuit passes, wrong ones do not', (ok, eq) =
     led: [['no resistor', t => t.replace(/resistor.*/, 'wire T+15 a15')], ['LED reversed', t => t.replace('c15 c18', 'c18 c15')], ['100 kilo-ohms', t => t.replace('330', '100000')], ['22 ohms', t => t.replace('330', '22')], ['no way back', t => t.replace('wire a18 T-18 black', '')]],
     or: [['74LS08 instead', t => t.replace('74LS32', '74LS08')], ['74LS86 instead', t => t.replace('74LS32', '74LS86')], ['one input open', t => t.replace('wire e29 g11 blue', '')], ['no ground', t => t.replace('wire j16 B-16 black', '')], ['LED from an input', t => t.replace('h12 h18', 'h11 h18')], ['LED reversed', t => t.replace('g18 g20', 'g20 g18')], ['no supply', t => t.replace('wire a10 T+10 red', '')]],
     latch: [['one feedback wire missing', t => t.replace('wire g10 g15 yellow', '')], ['wired like a 74LS32', t => t.replace('74LS02', '74LS32')], ['no ground', t => t.replace('wire j16 B-17 black', '')], ['pull-down missing', t => t.replace('resistor R1 1000 g12 B-12', '')], ['pull-downs of 10 kilo-ohms', t => t.replace(/ 1000 /g, ' 10000 ')], ['only an LED and a button', t => t.replace('74LS02 U1 f10', '').replace('wire h38 h14', 'wire h38 h13')]],
+    blink: [['TRIG not joined', t => t.replace('wire g11 d12 blue', '')], ['no capacitor', t => t.replace('cap C1 10 d22 d25', '')], ['RESET on ground', t => t.replace('wire j13 B+13 red', 'wire j13 B-13 red')], ['R1 and R2 of 100 ohms', t => t.replace('10000', '100').replace('68000', '100').replace('C1 10', 'C1 1')], ['no ground', t => t.replace('wire j10 B-10 black', '')], ['LED reversed', t => t.replace('g18 g20', 'g20 g18')], ['a clock module instead', t => t.replace('NE555 U1 f10', 'CLOCK K1 f10 1')], ['the pulse circuit', () => H.GUIDES[4].finished]],
+    pulse: [['TRIG not held high', t => t.replace('resistor R2 10000 j11 B+11', 'resistor R2 1000 j11 B-11')], ['DISCH not joined with THRES', t => t.replace('wire d11 d12 yellow', '')], ['no capacitor', t => t.replace('cap C1 10 c17 c20', '')], ['no R1', t => t.replace('resistor R1 100000 T+17 b17', '')], ['button to +', t => t.replace('wire j32 B-33 black', 'wire j32 B+33 black')], ['no button', t => t.replace('button P1 f30', '')], ['the blinking circuit', () => H.GUIDES[3].finished], ['the latch', () => H.GUIDES[2].finished]],
   };
   for (const g of H.GUIDES) {
     const r = g.check(parse(g.finished)); ok(r.ok, `${g.id}: ${r.text}`); rows.push(`      ${g.title}: ${r.text}`);

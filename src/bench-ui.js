@@ -588,7 +588,7 @@ function benchPart(root) {
   function gatesNow(id, into) {
     const p = b.parts.get(id); if (!p?.chip) return;
     const d = p.chip, side = q => { const l = !p.live ? 'off' : q.ref < 0 ? q.h ? 'high' : 'low' : H.volts(b.V[q.node]); return h('span', { class: 'lv-' + l, text: `${d.pins[q.pin]} ${l}` }); };
-    const rows = p.gates.map((g, k) => { const l = !p.live ? 'off' : g.out === S.OFF ? 'open' : g.out ? 'high' : 'low'; return h('li', {}, ...g.ins.map(side), h('span', { text: ` → ${{ CMP: 'compares', CLOCK: 'swings' }[g.kind] || g.kind} → ` }), h('span', { class: 'lv-' + l, text: `${d.pins[d.gates[k].out]} ${l === 'open' ? 'lets go' : l}` })); });
+    const rows = p.gates.map((g, k) => { const l = !p.live ? 'off' : g.out === S.OFF ? 'open' : g.out ? 'high' : 'low'; return h('li', {}, ...g.ins.map(side), h('span', { text: ` → ${{ CMP: 'compares', CLOCK: 'swings', TIMER: 'times', DRAIN: 'times' }[g.kind] || g.kind} → ` }), h('span', { class: 'lv-' + l, text: `${d.pins[d.gates[k].out]} ${l === 'open' ? 'lets go' : l}` })); });
     into.replaceChildren(chipPins(id, true), h('p', { text: p.live ? `Supply ${H.volts(p.v)}.` : 'No working supply: nothing happens inside.' }), h('ol', { class: 'b-gatelist' }, rows));
   }
   // First a hint, and the cause only when asked again. Then the next finding.
@@ -614,7 +614,7 @@ function benchPart(root) {
   const DRAWER = [
     ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
     ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
-    ['Parts', [...[220, 330, 1000, 4700, 10000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
+    ['Parts', [...[220, 330, 1000, 4700, 10000, 68000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
       ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],
     ['Probes', Object.keys(MODULES).filter(n => /^Probe|TestPoints/.test(n)).map(n => [`${n}: ${MODULES[n].about}`, n, {}])],
   ];
@@ -708,7 +708,7 @@ function benchPart(root) {
           button('Show the finished circuit', () => { ready(`Build ${k + 1}, finished`, L.lay(H.parse(g.finished))); say2('The finished circuit is on a bench of its own. Your build is saved under Projects.'); })), result);
     });
     panes.builds.replaceChildren(h('p', { text: 'Each build is checked by what it does, not by how it is wired: I flip your switches and press your buttons on a copy of your bench, and watch the LED.' }), ...list,
-      h('p', { class: 'hint', text: 'More builds come later: a 555 clock, an adder, registers, a bus, a counter, RAM, and then the whole computer.' }));
+      h('p', { class: 'hint', text: 'More builds come later: an adder, registers, a bus, a counter, RAM, and then the whole computer.' }));
   }
 
   /* ---------- The probe workshop ----------

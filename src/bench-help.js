@@ -95,7 +95,8 @@ function reach(b) {
   for (const e of b.els) if (e.own && !e.own.chip && (e.f === curve.ohm || e.f === curve.contact && e.on || e.f === curve.led && Math.abs(e.i) > 1e-5)) { link(e.a, e.b); link(e.b, e.a); }
   for (const p of b.supplies) if (p.e) p.n.forEach(add);
   for (const p of b.chips) if (p.live) for (const g of p.gates) if (g.out !== OFF) add(g.node);
-  for (const n of todo) for (const m of next.get(n) || []) add(m);
+  let k = 0; const spread = () => { for (; k < todo.length; k++) for (const m of next.get(todo[k]) || []) add(m); };
+  spread(); for (const p of b.chips) if (ok[p.vcc] && ok[p.gnd]) for (const [a, c] of p.chip.inside) { add(p.n[a]); add(p.n[c]); } spread();       // resistors inside a chip
   return ok;
 }
 // Everything there is to know about one net
@@ -116,7 +117,7 @@ const pinOf = g => `the output ${g.part.chip.pins[g.part.chip.gates[g.part.gates
 // The strongest thing that connects a net with something firm, in words
 function through(b, n, held) {
   const from = b.els.filter(e => (e.a === n || e.b === n) && e.own && !e.own.chip && (e.f === curve.contact && e.on || e.f === curve.ohm || e.f === curve.led && Math.abs(e.i) > 1e-5) && held[e.a === n ? e.b : e.a]).sort((p, q) => (p.r || 0.1) - (q.r || 0.1))[0];
-  if (!from) return '';
+  if (!from) { const m = b.on[n].find(m => b.parts.get(m.id)?.chip?.inside.some(q => q.includes(m.leg))); return m ? `The resistors inside {${m.id}} set it to two thirds of the supply.` : ''; }
   const o = look(b, from.a === n ? from.b : from.a, held), to = o.kind === 'ground' ? 'ground' : o.kind === 'plus' ? `+ (${volts(o.v)})` : o.kind === 'output' ? pinOf([...o.up, ...o.down][0]) : `a point at ${volts(o.v)}`, p = from.own;
   return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
 }
@@ -133,7 +134,7 @@ function explainNet(b, n, pre = '') {
   else if (r.kind === 'fight') { const g = r.minus ? r.up[0] : r.down[0]; out.push(`${pinOf(g).replace('the', 'The')} pulls ${g.out ? 'up' : 'down'}, but it is wired straight to ${r.minus ? 'ground' : '+'}. The wire wins: ${volts(r.v)}. ${amps(heat(g))} flow for nothing.`); }
   else if (r.kind === 'plus') out.push(`This is + of {${r.plus.id}}: ${volts(r.v)}.`);
   else if (r.kind === 'ground') out.push(`This is ground, − of {${r.minus.id}}. All voltages are counted from here, so it is 0 V.`);
-  else if (r.kind === 'output') { const g = [...r.up, ...r.down][0], i = heat(g); out.push(`${pinOf(g).replace('the', 'The')} holds it ${word(g.out)}: ${volts(r.v)}.` + (i > 1e-4 ? ` ${amps(i)} flow ${g.out ? 'out of' : 'into'} the pin.` : '')); if (!g.out && i > 0.008) out.push('That is more than the 8 mA the datasheet promises for a low output.'); }
+  else if (r.kind === 'output') { const g = [...r.up, ...r.down][0], i = heat(g); out.push(`${pinOf(g).replace('the', 'The')} holds it ${word(g.out)}: ${volts(r.v)}.` + (i > 1e-4 ? ` ${amps(i)} flow ${g.out ? 'out of' : 'into'} the pin.` : '')); const s = g.part.family.sink; if (!g.out && i > s[0]) out.push(`That is more than the ${s[1]} mA the datasheet promises for a low output.`); }
   else if (r.kind === 'held') out.push(`${through(b, n, held)} It is at ${volts(r.v)}.`);
   else if (r.outs.some(g => g.open && g.part.live)) out.push(`${pinOf(r.outs.find(g => g.open)).replace('the', 'The')} can only pull down, and it has let go. Nothing pulls this point up: a resistor of about 4.7 kΩ to + is missing.`);
   else out.push(logic.length ? `Nothing holds this point: it floats. The open input lets a tiny current out, which lifts it to about ${volts(r.v)}. The chip reads that as high most of the time, but noise can make it read low for a moment.` : 'Nothing gives this point a voltage: it floats.');
@@ -160,12 +161,16 @@ function explain(b, id) {
     if (p.v < -0.3) return [`VCC is at ${volts(up)} and GND at ${volts(down)}: the supply is the wrong way round. ${amps(p.rail.f(p.v, p.rail))} flow through the chip, and it gets hot. Is it turned around?`, ...warm];
     if (!held[p.vcc]) out.push(`VCC (pin ${d.vcc + 1}) is not connected to +. Without supply the chip does nothing, and its outputs let go.`);
     if (!held[p.gnd]) out.push(`GND (pin ${d.gnd + 1}) is not connected to −. ${p.live ? `The chip finds a way out through other pins and seems to work, but its GND pin sits at ${volts(down)}, so all its levels are shifted.` : 'The chip does not work without ground.'}`);
-    if (held[p.vcc] && held[p.gnd]) out.push(p.live ? p.v > 5.5 ? `It gets ${volts(p.v)}. That is more than the 5.25 V it is made for${p.v > 7 ? ', and above 7 V it breaks' : ''}.` : `VCC is at ${volts(up)}, GND at ${volts(down)}: it has the supply it needs${p.v < 4.75 ? ', but less than the 4.75 V it should get' : ''}.` : `It gets only ${volts(p.v)}. It needs about 5 V and stops working below 3.5 V.`);
+    if (held[p.vcc] && held[p.gnd]) out.push(p.live ? p.v > (d.most || 5.5) ? `It gets ${volts(p.v)}. That is more than the ${d.most || 5.25} V it is made for${p.v > Math.floor(p.family.most) ? `, and above ${Math.floor(p.family.most)} V it breaks` : ''}.` : `VCC is at ${volts(up)}, GND at ${volts(down)}: it has the supply it needs${p.v < (d.least || 4.75) ? `, but less than the ${d.least || 4.75} V it should get` : ''}.` : `It gets only ${volts(p.v)}. It needs about 5 V and stops working below ${p.family.work[0]} V.`);
     if (p.live && p.gates[0].kind === 'CLOCK') { const g = p.gates[0]; out.push(`It swings ${g.hz} ${g.hz === 1 ? 'time' : 'times'} per second. Right now its output is ${word(g.out)}.`); }
     else if (p.live && p.gates[0].kind === 'CMP') {
       const used = p.gates.filter(g => b.on[g.node].length > 1);
       for (const g of used) { const [q] = g.ins, up = b.V[q.node] > b.V[q.gnd], y = d.pins[d.gates[p.gates.indexOf(g)].out]; out.push(`${d.pins[q.pin].replace('-', '−')} is at ${volts(b.V[q.node])}, ${d.pins[q.ref].replace('-', '−')} at ${volts(b.V[q.gnd])}. The + input is ${up ? 'higher' : 'lower'}, so ${y} ${up ? 'lets go' : 'pulls low'}: ${volts(b.V[g.node])}.`); }
       if (used.length < p.gates.length) out.push(`${p.gates.length - used.length} of its ${p.gates.length} comparators ${p.gates.length - used.length === 1 ? 'is' : 'are'} not used.`);
+    } else if (p.live && p.gates[0].kind === 'TIMER') {
+      const [end, start, reset] = p.gates[0].ins, top = b.V[end.gnd] - down, does = p.gates[0].next ? 'OUT is high and DISCH lets go' : 'OUT is low and DISCH pulls low';
+      out.push(`Its two limits are ${volts(top / 2)} for TRIG and ${volts(top)} for THRES: one third and two thirds of the supply, unless CONT is wired to something.`, `TRIG is at ${volts(b.V[start.node] - down)}, THRES at ${volts(b.V[end.node] - down)}.`);
+      out.push(!reset.h ? `RESET is low${held[reset.node] ? '' : ' (open)'}, so ${does}, whatever the other pins say.` : !start.h ? `TRIG is below its limit. That starts the timer: ${does}.${end.h ? ' THRES is above its limit as well, but TRIG counts more.' : ''}` : end.h ? `THRES is above its limit. That ends it: ${does}.` : `Neither limit is reached, so the chip keeps what it did last: ${does}.`);
     } else if (p.live) {
       const used = p.gates.filter(g => b.on[g.node].length > 1 || g.ins.some(q => b.on[q.node].length > 1));
       for (const g of used) out.push(`${list(g.ins.map(q => `${d.pins[q.pin]} is ${word(q.h)}${held[q.node] ? '' : ' (open)'}`))}, so ${d.pins[d.gates[p.gates.indexOf(g)].out]} goes ${word(g.next)}. ${GATE[g.kind](g.next)}.`);
@@ -200,7 +205,7 @@ function why(b, { paused } = {}) {
   if (paused) find('Look at the clock control.', 'Bench time is stopped. Press Run.');
   if (!b.supplies.length) find('What gives this circuit its energy?', 'There is no supply on the bench. Take one from the drawer and wire + and − to the rails.');
   for (const p of b.supplies) if (p.dead) find('Look at the supply.', `{${p.id}} is dead. It was overloaded for too long. Remove the short circuit, then replace it.`, p.id); else if (!p.e) find('Look at the supply.', `{${p.id}} is switched off.`, p.id);
-  for (const p of parts) if (p.dead && p.t !== 'supply') find('One part no longer does anything. Can you see which?', `{${p.id}} is dead: it got too hot. Replace it, but first find out why. ${p.t === 'led' ? 'Is there a resistor in its path?' : p.chip ? 'Was it turned around, or did it get more than 7 V?' : 'Its value may be too small.'}`, p.id);
+  for (const p of parts) if (p.dead && p.t !== 'supply') find('One part no longer does anything. Can you see which?', `{${p.id}} is dead: it got too hot. Replace it, but first find out why. ${p.t === 'led' ? 'Is there a resistor in its path?' : p.chip ? 'Was it turned around, or did it get too many volts?' : 'Its value may be too small.'}`, p.id);
 
   // How the parts sit
   const odd = new Set();
@@ -242,7 +247,7 @@ function why(b, { paused } = {}) {
     else if (r.kind === 'output') {
       const e = g.out === OFF ? null : g.out ? g.hi : g.lo, i = e ? e.f(b.V[e.a] - b.V[e.b], e) : 0;
       if (g.out === 1 && r.v < 2.4 && p.v > 4.5) find('How much current does each output have to give?', `${pinOf(g).replace('the', 'The')} has to give ${amps(i)}. That drags its high level down to ${volts(r.v)}. Put a larger resistor in the path.`, p.id, r.all.filter(m => !m.p.chip).map(m => m.p.id));
-      if (!g.out && i > (g.open ? 0.016 : 0.008)) find('How much current does each output have to take?', `${amps(i)} flow into ${pinOf(g)}. The datasheet promises a proper low only up to ${g.open ? 6 : 8} mA.`, p.id);
+      if (!g.out && i > p.family.sink[0]) find('How much current does each output have to take?', `${amps(i)} flow into ${pinOf(g)}. The datasheet promises a proper low only up to ${p.family.sink[1]} mA.`, p.id);
     }
   }
   // Parts with a circuit inside
@@ -267,9 +272,9 @@ function why(b, { paused } = {}) {
       const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch');
       if (by && told.has(by.p.id)) continue;
       if (r.kind === 'float' && r.outs.some(o => o.open)) find('Can every output push its wire up?', explainNet(b, q.node).find(s => s.includes('can only pull down')) || '', p.id, r.outs.map(o => o.part.id));
-      else if (r.kind === 'float' && q.ref >= 0) find('Is every input that matters connected?', `Input ${pin(p, q.pin)} is not connected to anything that holds it, so it drifts.`, p.id);
+      else if (r.kind === 'float' && q.ref >= 0) find('Is every input that matters connected?', by?.p.t === 'button' ? `Input ${pin(p, q.pin)} is open while the button {${by.p.id}} is not pressed, so it drifts. Add a resistor of about 10 kΩ from this row to +.` : `Input ${pin(p, q.pin)} is not connected to anything that holds it, so it drifts.`, p.id, by ? by.p.id : []);
       else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
-      else if (r.level === 'between' && r.kind === 'held') {
+      else if (r.level === 'between' && r.kind === 'held' && q.ref < 0) {
         const pull = b.els.find(e => e.f === curve.ohm && e.own && e.r > 2000 && (e.a === q.node || e.b === q.node));
         find('Measure the voltage at the inputs. Is it clearly below 0.8 V or above 2 V?', pull ? `Input ${pin(p, q.pin)} is at ${volts(r.v)}, neither low nor high. {${pull.own.id}} is too large: the input pushes a small current out, and ${ohms(pull.r)} are too much to pull it down. Take about 1 kΩ.` : `Input ${pin(p, q.pin)} is at ${volts(r.v)}, neither low nor high. Something loads this point too much.`, p.id, pull ? pull.own.id : wiresAt(b.at(...legs(p.item)[q.pin])));
       }
@@ -301,6 +306,18 @@ const lights = l => [...l.b.parts.values()].filter(p => p.t === 'led').map(p => 
 // the lowest supply voltage any of these chips has seen
 const weakest = chips => chips.reduce((m, p) => !m || p.v < m.v ? { id: p.id, v: p.v } : m, null);
 const trouble = l => [...l.b.parts.values()].find(p => p.dead || p.heat && p.T > p.heat[2]);
+const chips555 = l => [...l.b.parts.values()].filter(p => p.t === 'NE555');
+function needs555(l) {
+  if (!chips555(l).length) return { ok: false, text: 'There is no NE555 on the bench yet.' };
+  if (!lights(l).length) return { ok: false, text: 'There is no LED yet that shows the output.' };
+  l.run(5); return chips555(l).some(p => p.live) ? null : { ok: false, text: 'The NE555 gets no proper supply.' };
+}
+// Watch the LEDs without touching anything: for each one its stretches of light and dark, [lit, seconds]
+function blinks(l, seconds = 12, ms = 10) {
+  const out = Object.fromEntries(lights(l).map(id => [id, []]));
+  for (let t = 0; t < seconds * 1000; t += ms) { l.run(ms); for (const id in out) { const on = +l.lit(id), r = out[id], last = r[r.length - 1]; if (last && last[0] === on) last[1] += ms / 1000; else r.push([on, ms / 1000]); } }
+  return out;
+}
 const GUIDES = [
   { id: 'led', title: 'LED and resistor', goal: 'Make an LED light up, and keep it alive.',
     idea: 'An LED keeps about 2 V for itself and does not limit its own current. A resistor in the same path takes the rest of the 5 V and sets the current.',
@@ -403,6 +420,81 @@ const GUIDES = [
       const { S, R, id, got } = near, table = { head: ['step', id], steps: plan.map((p, i) => ({ step: p[2].replace('the first', `{${S}}`).replace('the second', `{${R}}`), got: got[i], want: want[i] })) };
       if (!near.miss) { const without = go(norr.map(p => p.id), S, R); if (want.every((w, i) => without[i][id] === w)) return { ok: false, text: 'It works, but also without the 74LS02. The latch should be made of its NOR gates.' }; return { ok: true, text: `{${S}} switches {${id}} on, {${R}} switches it off, and it remembers in between.`, table }; }
       return { ok: false, text: got.every(v => v === got[0]) ? `I pressed every button. The LED is always ${got[0] ? 'lit' : 'dark'}.` : got[0] === 1 && got[1] === 0 ? `Pressing {${S}} lights the LED, but it goes out when I let go. The circuit does not remember yet.` : 'The LED reacts, but not like a latch:', table };
+    } },
+  { id: 'blink', title: '555 timer that blinks by itself', goal: 'An LED that goes on and off about once per second, without anybody touching it.',
+    idea: 'A capacitor fills slowly through two resistors. When it reaches two thirds of the supply, the NE555 empties it through one of them, down to one third, and starts again. The time in seconds is 0.693 × (R1 + 2 × R2) × C.',
+    steps: ['Put an NE555 across the gap. Pin 1 is next to the notch, at the bottom left. Wire GND (pin 1) to a − rail, and VCC (pin 8) and RESET (pin 4) to a + rail. Upper and lower rails are separate: join them with two wires.', 'Put a resistor of 10 kΩ (R1) from the + rail to DISCH (pin 7).', 'Put a resistor of 68 kΩ (R2) from DISCH (pin 7) to THRES (pin 6).', 'Join THRES (pin 6) and TRIG (pin 2) with a wire.', 'Put the + leg of a capacitor of 10 µF into the row of THRES, and wire its other leg to the − rail.', 'Lead OUT (pin 3) through a resistor of 330 Ω and an LED to the − rail.'],
+    then: 'Now change the time: click R2 and give it 33,000 ohms. Guess first: does it blink faster or slower?',
+    finished: `supply V1 5
+      wire V1+ T+3 red
+      wire V1- T-3 black
+      wire T+60 B+60 red
+      wire T-61 B-61 black
+      NE555 U1 f10
+      wire a10 T+10 red
+      wire j10 B-10 black
+      wire j13 B+13 red
+      wire a11 a17 yellow
+      resistor R1 10000 T+17 b17
+      resistor R2 68000 c17 c22
+      wire b12 b22 blue
+      wire g11 d12 blue
+      cap C1 10 d22 d25
+      wire a25 T-25 black
+      resistor R3 330 h12 h18
+      led D1 red g18 g20
+      wire j20 B-21 black`,
+    check(items) {
+      const l = lab(items), no = needs555(l); if (no) return no;
+      const runs = blinks(l), bad = trouble(l); if (bad) return { ok: false, text: `{${bad.id}} gets too hot.` };
+      const [id, r] = Object.entries(runs).sort((a, b) => b[1].length - a[1].length)[0];
+      if (r.length < 4) return { ok: false, text: r.length > 1 ? `{${id}} changes only ${r.length - 1} ${r.length === 2 ? 'time' : 'times'} in 12 seconds.` : `{${id}} is always ${r[0][0] ? 'lit' : 'dark'}. I watched it for 12 seconds and touched nothing.` };
+      const mid = on => { const t = r.slice(1, -1).filter(x => x[0] === on).map(x => x[1]); return t.reduce((a, b) => a + b, 0) / t.length; }, up = mid(1), low = mid(0);
+      if (up + low < 0.1) return { ok: false, text: `{${id}} flickers more than ten times per second. That is too fast to see well. Take larger resistors or a larger capacitor.` };
+      const d = lab(items); d.b.load(items, chips555(d).map(p => p.id)); if (blinks(d)[id].length >= 4) return { ok: false, text: 'It blinks, but also without the NE555.' };
+      return { ok: true, text: `{${id}} blinks by itself: ${up.toFixed(2)} s lit, then ${low.toFixed(2)} s dark.` };
+    } },
+  { id: 'pulse', title: '555 timer with a pulse button', goal: 'Press a button for a moment: an LED lights for about a second and goes out by itself.',
+    idea: 'Now TRIG does not hang on the capacitor but waits for your button. A press lets the capacitor fill once. At two thirds of the supply the NE555 switches off, empties the capacitor and waits for the next press. The time in seconds is 1.1 × R1 × C.',
+    steps: ['Put an NE555 across the gap. Wire GND (pin 1) to a − rail, and VCC (pin 8) and RESET (pin 4) to a + rail. Join the upper and lower rails with two wires.', 'Join DISCH (pin 7) and THRES (pin 6) with a wire.', 'Put a resistor of 100 kΩ (R1) from the + rail to DISCH (pin 7).', 'Put the + leg of a capacitor of 10 µF into the same row, and wire its other leg to the − rail.', 'Put a resistor of 10 kΩ (R2) from TRIG (pin 2) to the + rail. It keeps TRIG high while nobody presses.', 'Put a button across the gap. Wire one side to TRIG (pin 2) and the other side to the − rail.', 'Lead OUT (pin 3) through a resistor of 330 Ω and an LED to the − rail.'],
+    then: 'Now keep the button pressed for three seconds (click it, open the tab Part, choose Keep pressed). When does the LED go out?',
+    finished: `supply V1 5
+      wire V1+ T+3 red
+      wire V1- T-3 black
+      wire T+60 B+60 red
+      wire T-61 B-61 black
+      NE555 U1 f10
+      wire a10 T+10 red
+      wire j10 B-10 black
+      wire j13 B+13 red
+      wire d11 d12 yellow
+      wire a11 a17 yellow
+      resistor R1 100000 T+17 b17
+      cap C1 10 c17 c20
+      wire a20 T-21 black
+      resistor R2 10000 j11 B+11
+      button P1 f30
+      wire g11 g30 blue
+      wire j32 B-33 black
+      resistor R3 330 i12 i18
+      led D1 red h18 h20
+      wire j20 B-21 black`,
+    check(items) {
+      const l = lab(items), no = needs555(l); if (no) return no;
+      const c = controls(l); if (!c.length) return { ok: false, text: 'There is no button on the bench yet.' };
+      let said = null;
+      for (const key of c) {
+        const s = lab(items); s.run(20000); const at = s.part(key).pos, start = Object.fromEntries(lights(s).map(id => [id, s.lit(id)])), got = [];
+        // two presses, a short one and one three times as long: the time must not depend on them
+        for (const press of [50, 150]) { s.b.flip(key, 1 - at); s.run(press); s.b.flip(key, at); const r = blinks(s, 25, 10); got.push(Object.fromEntries(Object.entries(r).map(([id, x]) => [id, x.length === 2 && x[0][0] && !x[1][0] ? x[0][1] + press / 1000 : x.length === 1 ? x[0][0] ? Infinity : 0 : NaN]))); }
+        const bad = trouble(s); if (bad) return { ok: false, text: `{${bad.id}} gets too hot.` };
+        for (const id of lights(s)) {
+          const [a, z] = got.map(g => g[id]);
+          if (!start[id] && a > 0.3 && z < Infinity && Math.abs(a - z) < 0.1 * a) return { ok: true, text: `One press of {${key}} lights {${id}} for ${a.toFixed(1)} s, then it goes out by itself. A longer press gives the same time.` };
+          said ||= start[id] ? `{${id}} is lit before anybody presses {${key}}.` : a === Infinity || z === Infinity ? `{${key}} lights {${id}}, but it does not go out within 25 seconds.` : !a && !z ? `I pressed {${key}} for a moment and let go. {${id}} is dark afterwards.` : `After a press of {${key}}, {${id}} does not stay on for one steady time.`;
+        }
+      }
+      return { ok: false, text: said };
     } },
 ];
 return { parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
