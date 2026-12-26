@@ -59,8 +59,8 @@ function benchPart(root) {
   root.append(h('div', { class: 'b-wrap' }, main, side));
   function showTab(id) { for (const k in tabs) { tabs[k].setAttribute('aria-selected', k === id); panes[k].hidden = k !== id; } if (id === 'part') inspect(); if (id === 'files') filesPane(); }
   // The help stays while the part above it changes
-  const detail = h('div', { class: 'b-detail' }), whyBox = h('div', { class: 'b-why' });
-  panes.part.append(detail, h('h3', { text: 'Help, only when you ask' }), h('div', { class: 'bar' }, button("Why isn't it working?", () => whyAsk()), h('label', { class: 'b-check' }, h('input', { type: 'checkbox', onchange: e => { showLevels = e.target.checked; live(true); } }), 'Colour the wires by level')), whyBox);
+  const detail = h('div', { class: 'b-detail' }), whyBox = h('div', { class: 'b-why' }), legend = h('p', { class: 'hint', hidden: true, text: 'Thick and red: high. Thin and grey: low. Yellow: in between. Dashed: nothing holds it.' });
+  panes.part.append(detail, h('h3', { text: 'Help, only when you ask' }), h('div', { class: 'bar' }, button("Why isn't it working?", () => whyAsk()), h('label', { class: 'b-check' }, h('input', { type: 'checkbox', onchange: e => { showLevels = e.target.checked; legend.hidden = !showLevels; live(true); } }), 'Colour the wires by level')), legend, whyBox);
 
   /* ---------- Plain words with {U1} marks: each mark becomes a button that shows the part ---------- */
   function rich(text, tag = 'p') {
@@ -197,8 +197,10 @@ function benchPart(root) {
   // How bright an LED looks: 10 mA is bright, 2 mA about half as bright, and below 0.03 mA the eye sees nothing
   const bright = amps => amps > 3e-5 ? Math.min(1, (amps / 0.01) ** 0.45).toFixed(2) : '0';
   const glow = (e, p) => { const v = p?.dead ? '0' : bright(p?.e?.i || 0); if (e.was !== v) e.setAttribute('opacity', e.was = v); };
-  let lastHelp = 0;
+  let lastHelp = 0, loose = [];
+  const levelOf = n => n === undefined || loose[n] ? 'open' : b.level(n);          // the same words as on the probe: nothing holds an open point
   function live(all) {
+    const now = performance.now(), slow = all || now - lastHelp > 200; if (slow) loose = H.loose(b);
     for (const [id, d] of draw) {
       const p = b.parts.get(id);
       if (d.on) glow(d.on, p);
@@ -206,10 +208,9 @@ function benchPart(root) {
       if (d.screen && p) { say(d.screen, p.dead ? 'dead' : p.e ? (b.V[p.n[0]] - b.V[p.n[1]]).toFixed(2) + ' V' : 'off'); say(d.amps, p.e ? H.amps(p.amps) : ''); }
       if (d.cap) cls(d.cap, 'down', !!p?.pos);
       if (p?.heat) { const [, , warm, hot] = p.heat; cls(d.g, 'warm', !p.dead && p.T > warm); cls(d.g, 'hot', !p.dead && p.T > (warm + hot) / 2); cls(d.g, 'dead', p.dead); const now = p.T > hot && !p.dead || p.dead && p.T > 60; if (d.smoke && d.fumes !== now) d.smoke.setAttribute('display', (d.fumes = now) ? 'inline' : 'none'); }
-      if (d.line && (showLevels || all)) { const lvl = showLevels ? b.level(b.net(...d.at)) : ''; d.line.setAttribute('class', 'b-wire' + (lvl ? ' lv-' + lvl : '')); }
+      if (d.line && (showLevels || all)) { const lvl = showLevels ? levelOf(b.net(...d.at)) : ''; d.line.setAttribute('class', 'b-wire' + (lvl ? ' lv-' + lvl : '')); }
     }
-    const now = performance.now();
-    if (all || now - lastHelp > 200) { lastHelp = now; readings(); if (gatesLive && !panes.part.hidden) gatesLive(); if (hover) showPinout(); story(); }
+    if (slow) { lastHelp = now; readings(); if (gatesLive && !panes.part.hidden) gatesLive(); if (hover) showPinout(); story(); }
     say(clockText, 'Bench time ' + time(b.t));
     undoB.disabled = !back.length; redoB.disabled = !fwd.length;
   }
@@ -217,7 +218,7 @@ function benchPart(root) {
 
   /* ---------- The simulation ---------- */
   function reload() {
-    const t = performance.now(); b.load(items, dead); dead = [];
+    const t = performance.now(); b.load(items, dead); dead = []; lastHelp = 0;
     const ms = performance.now() - t; heavy = ms > 150 ? `This bench is large: each change takes ${Math.round(ms)} ms to work out.` : '';
   }
   function frame(t) {
@@ -234,8 +235,8 @@ function benchPart(root) {
   function setRun(on) { running = on; runB.textContent = on ? 'Stop' : 'Run'; runB.classList.toggle('main', !on); stepB.disabled = on; pace = 1; }
   // One step of time: to the next change, and what it was
   function stepOnce() {
-    const did = b.step(), w = b.what, gate = w?.part;
-    say2(!did ? 'Nothing changes within the next second of bench time.' : `${time(b.t)}: ` + (gate ? `${gate.id} pin ${w.pin + 1} (${gate.chip.pins[w.pin]}) ${w.out === S.OFF ? 'lets go' : w.out ? 'goes high' : 'goes low'}.` : `a contact of ${w?.own?.id} ${w?.on ? 'closes' : 'opens'}.`)); live(true);
+    const from = b.t, did = b.step(), w = b.what, gate = w?.part;
+    say2(!did ? 'Nothing changes within the next second of bench time.' : `${time(b.t - from)} later: ` + (gate ? `${gate.id} pin ${w.pin + 1} (${gate.chip.pins[w.pin]}) ${w.out === S.OFF ? 'lets go' : w.out ? 'goes high' : 'goes low'}.` : `a contact of ${w?.own?.id} ${w?.on ? 'closes' : 'opens'}.`)); live(true);
   }
 
   /* ---------- Editing, with undo ---------- */
@@ -396,7 +397,7 @@ function benchPart(root) {
     if (!it || post || it.t === 'board' && !d.alt && b.at(...g)) return pointAt(g);
     if (d.shift && sel.has(d.id)) { sel.delete(d.id); return select([...sel]); }
     select([d.id], d.shift); showTab('part');
-    if (sel.size === 1 && it.p) say2(it.t === 'wire' ? `${it.id}: drag an end to another hole, or pull the wire sideways to bend it.` : `${it.id}: drag one leg to another hole, or the middle to move both.`);
+    say2(sel.size > 1 || !it.p ? '' : it.t === 'wire' ? `${it.id}: drag an end to another hole, or pull the wire sideways to bend it.` : `${it.id}: drag one leg to another hole, or the middle to move both.`);
   }
   // The straight piece of a wire under the pointer
   function segment(it, [x, y]) { for (let k = 0; k < it.p.length - 1; k++) { const [a, c] = [it.p[k], it.p[k + 1]]; if (Math.abs(a[1] - c[1]) < 1e-9 && Math.abs(y - a[1]) < 0.6 && x > Math.min(a[0], c[0]) && x < Math.max(a[0], c[0]) || Math.abs(a[0] - c[0]) < 1e-9 && Math.abs(x - a[0]) < 0.6 && y > Math.min(a[1], c[1]) && y < Math.max(a[1], c[1])) return k; } return -1; }
@@ -432,7 +433,7 @@ function benchPart(root) {
   }
   function chipPins(id, big) {
     const p = b.parts.get(id), c = CHIPS[p.t], n = c.pins.length, half = n / 2, w = big ? 260 : 220, rowH = 20, hgt = half * rowH + 16;
-    const lv = k => b.level(p.n[k]) || 'open', g = s('svg', { viewBox: `0 0 ${w} ${hgt}`, width: w, height: hgt, class: 'b-pins', role: 'img', 'aria-label': `Pins of ${p.t}` });
+    const lv = k => levelOf(p.n[k]), g = s('svg', { viewBox: `0 0 ${w} ${hgt}`, width: w, height: hgt, class: 'b-pins', role: 'img', 'aria-label': `Pins of ${p.t}` });
     g.append(s('rect', { x: w / 2 - 34, y: 4, width: 68, height: hgt - 8, rx: 4, class: 'b-pinsbody' }), s('path', { d: `M${w / 2 - 8} 4a8 8 0 0 0 16 0`, class: 'b-pinsnotch' }));
     if (c.row) { c.pins.forEach((name, k) => g.append(s('text', { x: w / 2, y: 22 + k * rowH, 'text-anchor': 'middle', class: 'lv-' + lv(k), text: `${k + 1} ${name}` }))); return g; }
     for (let k = 0; k < n; k++) {
@@ -517,8 +518,9 @@ function benchPart(root) {
 
   /* ---------- Keys ---------- */
   document.addEventListener('keydown', e => {
-    const t = e.target, k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, field = t.matches?.('input, textarea, select') && t.type !== 'checkbox';
-    if (root.hidden || e.defaultPrevented || e.altKey || field && t.tagName !== 'SELECT') return;                      // someone is typing
+    const t = e.target, k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, field = t.matches?.('input:not([type=checkbox]):not([type=range]), textarea, select'), fresh = ctrl && 'zy'.includes(k) && t.value === t.defaultValue;
+    if (!root.hidden && field && k === 'escape') return svg.focus({ preventScroll: true });
+    if (root.hidden || e.defaultPrevented || e.altKey || field && t.tagName !== 'SELECT' && !fresh) return;            // someone is typing. In a field where nothing was typed, Ctrl+Z means the bench.
     const act = ctrl ? { z: () => e.shiftKey ? redo() : undo(), y: redo, c: () => copySel(), v: paste, d: () => { copySel(); paste(); }, a: () => { select(items.map(i => i.id)); showTab('part'); } }[k]
       : { delete: removeSel, backspace: removeSel, escape: () => { if (first || redLead) { first = redLead = null; gGhost.replaceChildren(); ghosted = ''; overlay(); readings(); say2('Stopped.'); } else if (mode !== 'select') setMode('select'); else select([]); } }[k];
     if (act) { if (ctrl && k === 'c' && String(getSelection())) return; e.preventDefault(); return act(); }           // marked text on the page is copied as usual
@@ -569,7 +571,7 @@ function benchPart(root) {
         props.append(button('Take it apart on the bench', () => unpackPart(id)), h('p', { class: 'hint', text: `Inside: ${partsList(it.t)}.` }));
       }
       if (props.firstChild) out.push(props);
-      if (p?.gates.length) { const gates = h('div', { class: 'b-gates' }); out.push(h('h3', { text: 'Inside, as it is now' }), gates); gatesLive = () => gatesNow(id, gates); gatesNow(id, gates); }
+      if (p?.chip) { const gates = h('div', { class: 'b-gates' }); out.push(h('h3', { text: 'Inside, as it is now' }), gates); gatesLive = () => gatesNow(id, gates); gatesNow(id, gates); }
       if (c?.sheet) out.push(h('p', {}, h('a', { href: c.sheet, target: '_blank', rel: 'noopener', text: `Datasheet of the ${it.t}` })));
       if (c?.note) out.push(h('p', { class: 'hint', text: c.note }));
       out.push(h('div', { class: 'bar' }, explain(() => H.explain(b, id)), edit()), told);
@@ -577,7 +579,8 @@ function benchPart(root) {
       const together = items.some(i => sel.has(i.id) && i.g);
       out.push(h('h2', { text: `${sel.size} selected` }), h('div', { class: 'bar' }, edit(), button(together ? 'Ungroup' : 'Group', () => group(!together))));
     } else out.push(h('h2', { text: 'Nothing selected' }), h('p', { text: 'Click a part to see it here, or a hole to see what it is joined with.' }));
-    detail.replaceChildren(...out);
+    const all = () => [...detail.querySelectorAll('input, select, button')], was = all().indexOf(document.activeElement), kind = document.activeElement.type;       // the keyboard stays on the control it used
+    detail.replaceChildren(...out); const now = was >= 0 && all()[was]; if (now && now.type === kind) now.focus({ preventScroll: true });
   }
   function gatesNow(id, into) {
     const p = b.parts.get(id); if (!p?.chip) return;

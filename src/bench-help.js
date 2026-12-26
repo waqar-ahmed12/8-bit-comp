@@ -109,6 +109,8 @@ function look(b, n, held = reach(b)) {
   r.level = r.kind === 'float' ? 'floating' : r.v > 2 ? 'high' : r.v < 0.8 ? 'low' : 'between';
   return r;
 }
+// Which nets does nothing hold? One yes or no for each net
+const loose = b => { const held = reach(b); return b.on.map((_, n) => look(b, n, held).kind === 'float'); };
 const pinOf = g => `the output ${g.part.chip.pins[g.part.chip.gates[g.part.gates.indexOf(g)].out]} of {${g.part.id}}`;
 // The strongest thing that connects a net with something firm, in words
 function through(b, n, held) {
@@ -402,6 +404,6 @@ const GUIDES = [
       return { ok: false, text: got.every(v => v === got[0]) ? `I pressed every button. The LED is always ${got[0] ? 'lit' : 'dark'}.` : got[0] === 1 && got[1] === 0 ? `Pressing {${S}} lights the LED, but it goes out when I let go. The circuit does not remember yet.` : 'The LED reacts, but not like a latch:', table };
     } },
 ];
-return { parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
+return { parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
 })(BenchSim);
 if (typeof module !== 'undefined') module.exports = BenchHelp;
