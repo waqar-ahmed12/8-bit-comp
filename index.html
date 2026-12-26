@@ -348,18 +348,20 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
   .b-wrap { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(360px, 28vw, 440px); height: calc(100vh - 72px); min-height: 460px; margin-bottom: -20px; }
   .b-main { min-height: 0; padding: 8px 12px; display: grid; gap: 8px 16px; grid-template: "head clock" auto "tools tools" auto "stage stage" minmax(0, 1fr) "message message" auto / minmax(0, 1fr) auto; align-items: center; }
   .b-clock { grid-area: clock; } .b-tools { grid-area: tools; } .b-stage { grid-area: stage; height: 100%; } .b-message { grid-area: message; max-width: none; }
-  .b-side { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 4px 14px 12px; } .b-tabs { position: sticky; top: 0; z-index: 1; padding-top: 8px; background: var(--board); } .b-side :is(button, summary, input, select) { scroll-margin-top: 116px; }
+  .b-side { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 4px 14px 12px; } .b-tabs { position: sticky; top: 0; z-index: 1; padding-top: 8px; background: var(--board); } .b-side :is(button, summary, input, select, .b-result) { scroll-margin-top: 116px; }
 }
 /* On a smaller screen everything is one column, and the bench stays in view above the panel */
 @media (max-width: 1179px) {
   .b-wrap { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--board); border-radius: 8px; } .b-main { display: contents; }
-  .b-stage { position: sticky; top: 0; z-index: 2; flex: none; height: max(220px, 46vh); } .b-side :is(button, summary, input, select) { scroll-margin-top: calc(max(220px, 46vh) + 12px); } .b-clock { order: 1; } .b-side { order: 2; border-radius: 0; }
+  .b-stage { position: sticky; top: 0; z-index: 2; flex: none; height: max(220px, 46vh); } .b-message { position: sticky; top: max(220px, 46vh); z-index: 2; margin-block: -4px; padding-block: 4px; background: var(--board); } .b-side :is(button, summary, input, select, .b-result) { scroll-margin-top: calc(max(220px, 46vh) + 64px); } .b-clock { order: 1; } .b-side { order: 2; border-radius: 0; }
 }
 @media (max-width: 700px) {
   .b-wrap { padding: 8px; } .b-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .b-tools { gap: 6px; } .b-tools button, .b-clock button { padding-inline: 9px; font-size: 15px; } .b-slot { order: 1; } .b-slot select { width: 100px; } .b-edit { order: 2; } .b-edit button { padding-inline: 8px; }
+  .b-tools { gap: 6px; } .b-tools .bar:first-child { gap: 4px; } .b-tools button, .b-clock button { padding-inline: 8px; font-size: 15px; } .b-slot { order: 1; flex: 1 1 86px; margin: 0; } .b-slot select { width: 100%; padding-inline: 4px 0; font-size: 15px; } .b-edit { order: 2; } .b-tools .bar button { flex: 1 0 auto; } .b-tools .bar:first-child button { padding-inline: 6px; } .b-tools .b-edit { width: 100%; gap: 4px; } .b-tools .b-edit button { padding-inline: 5px; }
   .b-clock select { flex: 1 1 130px; width: 130px; min-width: 0; } .b-message { min-height: 3em; }
+  .b-readout { left: 8px; right: 8px; top: 40px; bottom: auto; max-width: none; } .b-probebox > b { display: none; } .b-slow { top: auto; bottom: 8px; max-width: calc(100% - 172px); }
 }
+@media (max-width: 374px) { nav a { padding-inline: 1px; font-size: 12.5px; } }
 </style>
 </head>
 <body>
@@ -3727,8 +3729,9 @@ function parse(text) {
   const find = id => items.find(i => i.id === id);
   const spot = name => {
     const post = name.match(/^(\w+)([+-])$/); if (post) return legs(find(post[1]))['+-'.indexOf(post[2])];
-    const [, board = 'B1', row, col] = name.match(/^(?:(\w+)\.)?([a-j]|[TB][+-])(\d+)$/), b = find(board), [x, y] = turn(col - 1, ROW[row], b.r || 0);
-    return [b.x + x, b.y + y];
+    const [, board = 'B1', row, col] = name.match(/^(?:(\w+)\.)?([a-j]|[TB][+-])(\d+)$/), b = find(board), [u, v] = turn(col - 1, ROW[row], b.r || 0), x = b.x + u, y = b.y + v;
+    if (!BenchSim.strip(b, x, y)) throw Error(`There is no hole ${name}.`);           // the rails have gaps
+    return [x, y];
   };
   for (const line of text.trim().split('\n')) {
     const [t, id, ...a] = line.trim().split(/\s+/); if (!t) continue;
@@ -4408,6 +4411,7 @@ const BenchLay = ((S, H) => {
 const { CHIPS, MODULES, legs, posts, strip, holes, turn, local } = S;
 const key = (x, y) => x + ',' + y, last = it => it.p[it.p.length - 1], boardsOf = items => items.filter(i => i.t === 'board');
 const hole = (boards, x, y) => { for (const b of boards) if (Math.abs(x - b.x) < 64 && Math.abs(y - b.y) < 64) { const k = strip(b, x, y); if (k) return k; } return null; };
+const face = (boards, x, y) => boards.find(b => { const [l, t, r, d] = body(b); return x > l && x < r && y > t && y < d; });             // the board under this point
 const byId = (boards, k) => boards.find(b => b.id === k.slice(0, k.lastIndexOf(':')));
 
 /* ---------- Bodies ----------
@@ -4444,6 +4448,7 @@ function fits(others, moving) {
   for (const it of moving) {
     if (it.t === 'board' || posts(it) || it.t === 'label') continue;
     const at = legs(it), inHoles = at.filter(([x, y]) => hole(boards, x, y)).length;
+    if (it.p && at.some(([x, y]) => !hole(boards, x, y) && face(boards, x, y))) return it.t === 'wire' ? 'There is no hole at one end of this wire.' : 'The legs do not fit into the holes here.';
     for (const [x, y] of at) { const k = key(x, y); if (hole(boards, x, y)) { if (taken.has(k)) return 'There is already something in that hole. Each hole takes one leg.'; taken.set(k, it.id); } }
     if (!it.p && inHoles && inHoles < at.length) return 'The legs do not fit into the holes here.';
     if (!it.p && !inHoles && at.some(([x, y]) => posts2.has(key(x, y)))) return 'There is a terminal in the way.';
@@ -4463,8 +4468,10 @@ function nudge(others, moving) {
   return tries.find(d => !fits(others, go(d))) || [0, 0];
 }
 // A free hole for a wire that is meant for this point: the point itself, or the nearest free hole of the same strip. null: the strip is full.
+// Where a board has no hole, at the gaps of the rails for example, it is the nearest hole. The table is always free.
 function free(items, x, y, except) {
-  const boards = boardsOf(items), k = hole(boards, x, y); if (!k) return [x, y];
+  const boards = boardsOf(items); let k = hole(boards, x, y);
+  if (!k) { const d = face(boards, x, y) && STEPS.find(([u, v]) => hole(boards, x + u, y + v)); if (!d) return [x, y]; x += d[0]; y += d[1]; k = hole(boards, x, y); }
   const taken = used(items, except), d = ([a, b]) => Math.abs(a - x) + Math.abs(b - y);
   return holes(byId(boards, k), k).filter(([a, b]) => !taken.has(key(a, b))).sort((p, q) => d(p) - d(q))[0] || null;
 }
@@ -4555,7 +4562,11 @@ function change(items, ids, f, dr = 0) {
   const { all, ends } = along(items, ids), out = items.map(it => all.has(it.id) ? it.p ? { ...it, p: it.p.map(q => f(...q)) } : (([x, y]) => ({ ...it, x, y, r: ((it.r || 0) + dr) % 4 }))(f(it.x, it.y)) : it);
   return out.map(it => { const on = ends.get(it.id); if (!on) return it; const a = on[0] ? f(...it.p[0]) : it.p[0], b = on[1] ? f(...last(it)) : last(it); return { ...it, p: it.t === 'wire' ? route(out, a, b, it.id) : [a, b] }; });
 }
-const shift = (items, ids, dx, dy) => change(items, ids, (x, y) => [x + dx, y + dy]);
+// What was plugged into a rail stays plugged into it, also where the rail has a gap.
+function shift(items, ids, dx, dy) {
+  const { all } = along(items, ids), mine = items.filter(i => all.has(i.id)), next = change(items, ids, (x, y) => [x + dx, y + dy]);
+  const now = new Map(seat(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)), onRail(items, mine)).map(i => [i.id, i])); return next.map(i => now.get(i.id) || i);
+}
 // A quarter turn to the right about the middle of the selection. A single part takes the next turn in which it fits.
 function rotate(items, ids) {
   const { all } = along(items, ids), sel = items.filter(i => all.has(i.id)), rest = items.filter(i => !all.has(i.id)), pts = sel.filter(i => i.t !== 'label' || sel.length === 1).flatMap(i => i.t === 'board' ? [[body(i)[0] + 1, body(i)[1] + 1], [body(i)[2] - 1, body(i)[3] - 1]] : i.t === 'label' ? [[i.x, i.y]] : legs(i));
@@ -4582,16 +4593,16 @@ function copy(items, chosen, dx = 0, dy = 0) {
 }
 // Rails have a gap after every fifth hole. A wire that was plugged into a rail takes the nearest free hole of the rail it lands on.
 const onRail = (items, list) => { const boards = boardsOf(items); return list.map(it => it.p ? legs(it).map(([x, y]) => /:r/.test(hole(boards, x, y))) : null); };
-function seat(others, moving, rails) {
+function seat(others, moving, rails, rough) {                                  // rough: do not lay the wires again, for a quick look
   const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]);
   return moving.map((it, n) => {
     if (!rails[n]?.includes(true)) return it;
     const p = [...it.p]; let moved = false;
     rails[n].forEach((on, end) => {
-      if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at];
-      for (const b of boards) { const [c, q] = local(b, x, y); if (c < 0 || c >= b.n || ![0, 1, 18, 19].includes(q)) continue; const to = holes(b, `${b.id}:r${q}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => Math.abs(s[0] - x) + Math.abs(s[1] - y) - Math.abs(t[0] - x) - Math.abs(t[1] - y))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); } return; }
+      if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at], [u0, v0] = p[p.length - 1 - at], far = ([u, v]) => Math.abs(u - x) + Math.abs(v - y) + (Math.abs(u - u0) + Math.abs(v - v0)) / 1000;     // of two holes that are equally near, the one towards the other end
+      for (const b of boards) { const [c, q] = local(b, x, y); if (c < 0 || c >= b.n || ![0, 1, 18, 19].includes(q)) continue; const to = holes(b, `${b.id}:r${q}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => far(s) - far(t))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); } return; }
     });
-    return !moved ? it : { ...it, p: it.t === 'wire' ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
+    return !moved ? it : { ...it, p: it.t === 'wire' && !rough ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
   });
 }
 // The parts inside, laid out on the bench at x, y. name: the item that is taken apart
@@ -4657,7 +4668,9 @@ function benchPart(root) {
   const zoomBar = h('div', { class: 'b-zoom' }, button('−', () => zoom(1 / 1.25), { 'aria-label': 'Zoom out', title: 'Zoom out (−)' }), button('+', () => zoom(1.25), { 'aria-label': 'Zoom in', title: 'Zoom in (+)' }), button('Fit', () => fit(), { title: 'Show everything (F)' }));
   const slowText = h('p', { class: 'b-slow' }), stage = h('div', { class: 'b-stage' }, svg, empty, slowText, clockText, h('div', { class: 'b-readout' }, probeBox, meterBox), zoomBar, pinout);
   const message = h('p', { class: 'b-message', role: 'status' });
-  const say2 = t => say(message, t || '');
+  // A phone has no Esc, no R and no Shift: there the same words name the buttons
+  const finger = matchMedia('(pointer: coarse)').matches, HANDS = [[' Shift and drag selects an area.', ''], ['R turns it, Esc stops.', 'Choose Select to stop.'], ['Esc stops.', 'Choose Select to stop.'], ['or press Esc', 'or choose Select'], [/\bClick(ing)?\b/g, (_, g) => g ? 'Tapping' : 'Tap'], [/\bclick\b/g, 'tap']];
+  const say2 = t => say(message, finger ? HANDS.reduce((w, [a, z]) => w.replace(a, z), t || '') : t || '');
 
   const tools = {}, tool = (id, text, title) => tools[id] = button(text, () => setMode(id), { 'aria-pressed': 'false', title });
   const colorPick = h('select', { 'aria-label': 'Wire colour', hidden: true, onchange: e => { color = e.target.value; } }, h('option', { value: '', text: 'auto colour' }), WIRE.map(c => h('option', { value: c, text: c })));
@@ -4984,7 +4997,7 @@ function benchPart(root) {
   function slide(d, dx, dy) {
     if (d.dx === dx && d.dy === dy) return; d.dx = dx; d.dy = dy;
     const go = (i, u, v) => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }, moved = items.filter(i => d.all.has(i.id)).map(i => go(i, dx, dy)), rest = items.filter(i => !d.all.has(i.id));
-    const [u, v] = L.nudge(rest, moved), there = moved.map(i => go(i, u, v)), why = L.fits(rest, there), q = there.map(L.body), l = Math.min(...q.map(k => k[0])), t = Math.min(...q.map(k => k[1]));
+    d.rails ||= L.onRail(items, items.filter(i => d.all.has(i.id))); const [u, v] = L.nudge(rest, moved), there = L.seat(rest, moved.map(i => go(i, u, v)), d.rails, true), why = L.fits(rest, there), q = there.map(L.body), l = Math.min(...q.map(k => k[0])), t = Math.min(...q.map(k => k[1]));
     d.to = [dx + u, dy + v]; gDrag.setAttribute('transform', `translate(${dx} ${dy})`);
     gGhost.replaceChildren(s('rect', { x: l, y: t, width: Math.max(...q.map(k => k[2])) - l, height: Math.max(...q.map(k => k[3])) - t, class: 'b-ghost ' + (why ? 'no' : 'yes') }));
   }
@@ -5094,10 +5107,10 @@ function benchPart(root) {
   let ghosted = '';                                                             // what is shown already
   function ghost(at) {
     const g = snap(at), same = k => ghosted === k || !(ghosted = k);
-    if (mode === 'wire' && first) { if (same('w' + g)) return; const p = L.route(items, first, g); return gGhost.replaceChildren(s('polyline', { points: p.map(q => q.join(',')).join(' '), class: 'b-wire ghost', style: `--w: var(--wire-${wireColor(first, g)})` })); }
+    if (mode === 'wire' && first) { if (same('w' + g)) return; const z = plug(g) || g, p = L.route(items, first, z); return gGhost.replaceChildren(s('polyline', { points: p.map(q => q.join(',')).join(' '), class: 'b-wire ghost', style: `--w: var(--wire-${wireColor(first, z)})` })); }
     if (mode !== 'place') return;
-    if (two(kind.t) && (!first || g + '' === first + '')) return gGhost.replaceChildren(s('circle', { cx: g[0], cy: g[1], r: 0.4, class: 'b-ghostline' }));
-    const it = two(kind.t) ? { id: 'X0', t: kind.t, ...kind.more, p: [first, g] } : candidate(at); if (same([it.x, it.y, it.r, it.p].join())) return;
+    const leg = two(kind.t) && (plug(g) || g); if (leg && (!first || leg + '' === first + '')) { ghosted = ''; return gGhost.replaceChildren(s('circle', { cx: leg[0], cy: leg[1], r: 0.4, class: 'b-ghostline' })); }
+    const it = leg ? { id: 'X0', t: kind.t, ...kind.more, p: [first, leg] } : candidate(at); if (same([it.x, it.y, it.r, it.p].join())) return;
     const why = L.fits(items, [it]), q = L.body(it), look = make(it).g; look.removeAttribute('data-id'); look.classList.add('b-shadow');
     gGhost.replaceChildren(look, s('rect', { x: q[0], y: q[1], width: q[2] - q[0], height: q[3] - q[1], class: 'b-ghost ' + (why ? 'no' : 'yes') }));
   }
@@ -5126,7 +5139,7 @@ function benchPart(root) {
   }
 
   /* ---------- Logic probe and meter ---------- */
-  function probeAt(g) { const n = b.net(...g); b.watch = { at: g, count: 0, level: b.level(n), net: n }; overlay(); readings(); }
+  function probeAt(g) { const n = b.net(...g); b.watch = { at: g, count: 0, level: b.level(n), net: n }; overlay(); readings(); say2(''); }
   // The red lead waits on the page until the black one is placed: only then is the meter part of the circuit
   function meterAt(g) {
     if (!redLead) { redLead = g; if (b.meter) { b.meter = null; reload(); } overlay(); readings(); return say2('Now click where the black lead goes.'); }
@@ -5325,7 +5338,7 @@ function benchPart(root) {
   function buildsPane() {
     const list = H.GUIDES.map((g, k) => {
       const result = h('div', { class: 'b-result', role: 'status' });
-      const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); result.scrollIntoView({ block: 'nearest' }); }, 20); };
+      const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); result.scrollIntoView({ block: 'start' }); }, 20); };
       return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: `${k + 1}. ${g.title}` }), h('span', { text: ' ' + g.goal })), h('p', { text: g.idea }), h('ol', {}, g.steps.map(t => h('li', { text: t }))),
         h('div', { class: 'bar' }, button('Start on an empty bench', () => { ready(`Build ${k + 1}: ${g.title}`, []); say2(`An empty bench for "${g.title}". Your other benches are saved under Projects.`); }, { class: 'main' }), button('Check my build', check),
           button('Show the finished circuit', () => { ready(`Build ${k + 1}, finished`, L.lay(H.parse(g.finished))); say2('The finished circuit is on a bench of its own. Your build is saved under Projects.'); })), result);

@@ -154,7 +154,7 @@ test('Comparator LM339 against the datasheet', (ok, eq, near) => {
   ok(set(0.48) < 0.4 && set(0.52) > 4.9, 'switches between 2.4 and 2.6 V'); let lo = 0.48, hi = 0.52; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (set(m) < 2.5) lo = m; else hi = m; }
   set(hi); near(Math.abs(l.volt('U1.IN1+') - l.volt('U1.IN1-')) * 1000, 0, 5, 'offset in mV (2 typ., 5 max.)');
   set(0.3); near(l.pin('U1.OUT1'), 3.9, 4.15, 'mA'); near(l.volt('U1.OUT1') * 1000, 110, 150, 'mV at 4 mA (130 typ.)');
-  l = lab(base + 'wire j13 B-13\nwire a13 T+13\nwire j14 B+14\nwire j10 B+10\nwire j15 B+15\nwire j16 B-16'); l.run(1); near(l.pin('U1.OUT2'), 16, 30, 'mA into an output that is wired to 5 V: more than the 16 mA typ. at 1.5 V');
+  l = lab(base + 'wire j13 B-13\nwire a13 T+13\nwire j14 B+13\nwire j10 B+10\nwire j15 B+15\nwire j16 B-16'); l.run(1); near(l.pin('U1.OUT2'), 16, 30, 'mA into an output that is wired to 5 V: more than the 16 mA typ. at 1.5 V');
   l = lab(base + 'resistor R1 1000000 j13 B-13\nresistor R2 1000000 j14 B-15'); l.run(1); near(-l.pin('U1.IN1-') * 1e6, 20, 30, 'nA out of an input (25 typ.)'); near(l.volt('U1.IN1-') * 1000, 20, 30, 'millivolts at 1 megaohm');
   // response: 300 ns
   l = lab(base + 'CLOCK K1 b40 100000\nwire a40 T+40\nwire a42 T-42\nwire a41 j14\nresistor R1 10000 T+30 a30\nresistor R2 4700 b30 b34\nwire a34 T-34\nwire c30 j13\nresistor R3 5100 j11 B+11', { noise: false });
@@ -317,7 +317,7 @@ test('Every part and every point can be explained, also inside the probes', (ok,
   const l = workshop('Probe4', { TIP: 'mid' }); l.run(100); const text = H.explain(l.b, 'X2').join(' '); ok(text.includes('Lit now: NOT VALID'), text); ok(H.explain(l.b, 'X2/U1').join(' ').includes('lets go'), 'comparator');
   // without supply, and an open collector without its resistor
   const m = workshop('Probe4', { TIP: 'high' }); m.b.load(m.items.filter(i => i.id !== 'W5')); ok(H.why(m.b)[0].cause.includes('{X2}'), 'probe without supply is found');
-  const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+14\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
+  const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+13\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
   return `      ${num(n)} explanations of parts read`;
 });
 test('Multimeter: volts, ohms and milliamperes, also used wrongly', (ok, eq, near) => {
@@ -378,6 +378,16 @@ test('Layout: what fits and what does not', (ok, eq) => {
   eq(at(20, 11), ''); eq(at(20, 40), '', 'on the table'); ok(at(12, 11).includes('already'), 'hole taken'); ok(at(60, 11).includes('do not fit'), 'over the edge'); ok(at(20, 9).includes('do not fit'), 'in the gap'); eq(at(30, 8), '', 'not across the gap is allowed: ' + at(30, 8));
   ok(L.fits(l, [{ id: 'B2', t: 'board', x: 30, y: 5, n: 63 }]).includes('on top')); eq(L.fits(l, [{ id: 'B2', t: 'board', x: 64, y: 0, n: 63 }]), ''); eq(L.fits(l, [{ id: 'B2', t: 'board', x: 0, y: 21, n: 63 }]), '');
   eq(L.free(l, 9, 4), [9, 5], 'the next free hole of the row'); eq(L.free(l, 20, 6), [20, 6]); eq(L.free(l, 200, 6), [200, 6], 'the table is always free'); const full = parse('led D1 red a20 b20\nled D2 red c20 d20\nled D3 red e20 a25'); eq(L.free(full, 19, 5), null, 'full row');
+});
+test('Layout: nothing hangs on a board where it has no hole', (ok, eq) => {
+  // A wire that ends in a gap of a rail looks plugged in and touches nothing
+  const l = parse('supply V1 5\n74LS00 U1 f10\nresistor R1 330 a13 T+13\nwire a17 T-17'), gap = [13, 1], id = i => l.find(q => q.id === i), at = L.boardsOf(l);
+  eq(L.hole(at, ...gap), null, 'column 14 of a rail has no hole'); eq(L.free(l, ...gap)[1], 1, 'an end meant for the gap stays on the rail'); ok(L.hole(at, ...L.free(l, ...gap))); eq(L.free(l, 13, -3), [13, -3], 'beside the board lies the table');
+  ok(L.fits(l, [{ id: 'W9', t: 'wire', p: [[30, 4], gap] }]).includes('no hole')); ok(L.fits(l, [{ id: 'R9', t: 'resistor', ohm: 1, p: [[30, 8], [30, 10]] }]).includes('do not fit'), 'a leg in the middle gap'); eq(L.fits(l, [{ id: 'W9', t: 'wire', p: [[30, 4], [30, -3]] }]), '', 'a loose end on the table is allowed');
+  for (const n of [30, 63]) for (const r of [0, 1, 2, 3]) { const b = [{ id: 'B1', t: 'board', x: 5, y: 7, n, r }], [x0, y0, x1, y1] = L.body(b[0]); let bad = 0; for (let x = Math.ceil(x0 + 0.1); x < x1; x++) for (let y = Math.ceil(y0 + 0.1); y < y1; y++) if (!L.hole(b, ...L.free(b, x, y))) bad++; eq(bad, 0, `points without a hole, board of ${n}, turned ${r}`); }
+  for (let d = 1; d < 12; d++) for (const i of ['R1', 'W1']) { const n = L.shift(l, new Set([i]), d, 0).find(q => q.id === i), e = L.last(n); eq([n.p[0][0] - id(i).p[0][0], /:r[01]$/.test(L.hole(at, ...e)), Math.abs(e[0] - n.p[0][0]) <= 1], [d, true, true], `${i} moved ${d} to the right keeps its rail`); }
+  const r1 = list => list.find(q => q.id === 'R1').p; let step = l; for (let k = 0; k < 12; k++) step = L.shift(step, new Set(['R1']), 1, 0);
+  eq(r1(step), r1(L.shift(l, new Set(['R1']), 12, 0)), 'twelve small steps lead across the gaps like one large one');
 });
 test('Layout: what is dropped nearly right finds its holes, and boards click together', (ok, eq) => {
   const l = parse('supply V1 5\n74LS00 U1 f10'), at = (t, x, y, more) => L.nudge(l, [{ id: 'Z9', t, x, y, r: 0, ...more }]);

@@ -23,8 +23,9 @@ function parse(text) {
   const find = id => items.find(i => i.id === id);
   const spot = name => {
     const post = name.match(/^(\w+)([+-])$/); if (post) return legs(find(post[1]))['+-'.indexOf(post[2])];
-    const [, board = 'B1', row, col] = name.match(/^(?:(\w+)\.)?([a-j]|[TB][+-])(\d+)$/), b = find(board), [x, y] = turn(col - 1, ROW[row], b.r || 0);
-    return [b.x + x, b.y + y];
+    const [, board = 'B1', row, col] = name.match(/^(?:(\w+)\.)?([a-j]|[TB][+-])(\d+)$/), b = find(board), [u, v] = turn(col - 1, ROW[row], b.r || 0), x = b.x + u, y = b.y + v;
+    if (!BenchSim.strip(b, x, y)) throw Error(`There is no hole ${name}.`);           // the rails have gaps
+    return [x, y];
   };
   for (const line of text.trim().split('\n')) {
     const [t, id, ...a] = line.trim().split(/\s+/); if (!t) continue;
