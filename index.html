@@ -4074,7 +4074,7 @@ const GUIDES = [
   { id: 'latch', title: 'SR latch from a 74LS02', goal: 'One button switches an LED on, another switches it off. It stays that way after you let go.',
     idea: 'Two NOR gates hold each other: the output of each one goes to an input of the other. That loop remembers one bit. The 74LS02 has a different pin order from most other gate chips: its outputs come first.',
     steps: ['Put a 74LS02 across the gap and give it its supply. Hover over it: the outputs are pins 1, 4, 10 and 13.', 'Use two gates. Wire 1Y (pin 1) to 2B (pin 6), and 2Y (pin 4) to 1A (pin 2).', 'Put down two buttons across the gap. Wire one side of each to the + rail.', 'Wire the other side of the first button to 1B (pin 3), and of the second to 2A (pin 5).', 'An open input floats. Put a resistor of 1 kΩ from 1B and from 2A to the − rail, so they are low while nobody presses.', 'Lead 2Y (pin 4) through a resistor and an LED to the − rail.'],
-    then: 'Now keep both buttons pressed (select a button and choose Keep pressed), then let go of both. Which side wins?',
+    then: 'Now keep both buttons pressed (click a button, open the tab Part, choose Keep pressed), then let go of both. Which side wins?',
     finished: `supply V1 5
       wire V1+ T+3 red
       wire V1- T-3 black
@@ -4664,7 +4664,7 @@ function benchPart(root) {
 
   /* ---------- State ---------- */
   let items = [], dead = [], sel = new Set(), back = [], fwd = [], b = null, project = null;
-  let mode = 'select', kind = null, first = null, redLead = null, color = '', speed = 1e6, running = false, frameId = 0, lastFrame = 0, pace = 1, heavy = '', clip = null, showLevels = false, damage = store.get('bench.damage') !== 'off';
+  let mode = 'select', kind = null, first = null, redLead = null, color = '', speed = 1e6, running = false, frameId = 0, lastFrame = 0, pace = 1, lastPace = 1, heavy = '', clip = null, showLevels = false, damage = store.get('bench.damage') !== 'off';
   let spot = null, hover = null, gatesLive = null, marks = new Set(), held = new Set(), asked = { list: [], k: 0, deep: false };
   const pressed = new Set(), view = { cx: 30, cy: 10, z: 14 };
   const itemOf = id => items.find(i => i.id === id), two = t => ['led', 'resistor', 'cap', 'diode'].includes(t);
@@ -4880,11 +4880,11 @@ function benchPart(root) {
     frameId = requestAnimationFrame(frame);
     const real = t - (lastFrame || t), dt = Math.min(100, real); lastFrame = t;
     if (running && dt > 0) {
-      const got = b.run(dt * speed, 12);
-      if (real < 1000) pace += (got / real / speed - pace) * Math.min(1, real / 800);      // the average of about the last 0.8 seconds. A longer gap is a page that was not shown
+      const now = b.run(dt * speed, 12) / real / speed;
+      pace += (Math.max(now, lastPace) - pace) * Math.min(1, real / 400); lastPace = now;      // about the last 0.4 seconds. One slow picture alone does not count: a check, or a page that was not shown
       if (b.died.length) { const d = b.died.splice(0); say2(`${H.list(d)} ${d.length > 1 ? 'have' : 'has'} died of heat. Select it to see why, and replace it.`); render(); inspect(); }
     }
-    say(slowText, running && pace < 0.85 ? `Your computer cannot keep up: bench time runs at ${Math.max(1, Math.round(pace * 100))} % of the speed you chose.` : heavy);
+    say(slowText, running && pace < 0.85 ? `Your computer cannot keep up: bench time runs at ${pace < 0.01 ? 'less than 1' : Math.round(pace * 100)} % of the speed you chose.` : heavy);
     live(false);
   }
   function setRun(on) { running = on; runB.textContent = on ? 'Stop' : 'Run'; runB.classList.toggle('main', !on); stepB.disabled = on; pace = 1; }

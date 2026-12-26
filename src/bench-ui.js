@@ -12,7 +12,7 @@ function benchPart(root) {
 
   /* ---------- State ---------- */
   let items = [], dead = [], sel = new Set(), back = [], fwd = [], b = null, project = null;
-  let mode = 'select', kind = null, first = null, redLead = null, color = '', speed = 1e6, running = false, frameId = 0, lastFrame = 0, pace = 1, heavy = '', clip = null, showLevels = false, damage = store.get('bench.damage') !== 'off';
+  let mode = 'select', kind = null, first = null, redLead = null, color = '', speed = 1e6, running = false, frameId = 0, lastFrame = 0, pace = 1, lastPace = 1, heavy = '', clip = null, showLevels = false, damage = store.get('bench.damage') !== 'off';
   let spot = null, hover = null, gatesLive = null, marks = new Set(), held = new Set(), asked = { list: [], k: 0, deep: false };
   const pressed = new Set(), view = { cx: 30, cy: 10, z: 14 };
   const itemOf = id => items.find(i => i.id === id), two = t => ['led', 'resistor', 'cap', 'diode'].includes(t);
@@ -228,11 +228,11 @@ function benchPart(root) {
     frameId = requestAnimationFrame(frame);
     const real = t - (lastFrame || t), dt = Math.min(100, real); lastFrame = t;
     if (running && dt > 0) {
-      const got = b.run(dt * speed, 12);
-      if (real < 1000) pace += (got / real / speed - pace) * Math.min(1, real / 800);      // the average of about the last 0.8 seconds. A longer gap is a page that was not shown
+      const now = b.run(dt * speed, 12) / real / speed;
+      pace += (Math.max(now, lastPace) - pace) * Math.min(1, real / 400); lastPace = now;      // about the last 0.4 seconds. One slow picture alone does not count: a check, or a page that was not shown
       if (b.died.length) { const d = b.died.splice(0); say2(`${H.list(d)} ${d.length > 1 ? 'have' : 'has'} died of heat. Select it to see why, and replace it.`); render(); inspect(); }
     }
-    say(slowText, running && pace < 0.85 ? `Your computer cannot keep up: bench time runs at ${Math.max(1, Math.round(pace * 100))} % of the speed you chose.` : heavy);
+    say(slowText, running && pace < 0.85 ? `Your computer cannot keep up: bench time runs at ${pace < 0.01 ? 'less than 1' : Math.round(pace * 100)} % of the speed you chose.` : heavy);
     live(false);
   }
   function setRun(on) { running = on; runB.textContent = on ? 'Stop' : 'Run'; runB.classList.toggle('main', !on); stepB.disabled = on; pace = 1; }

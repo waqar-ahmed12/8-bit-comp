@@ -367,7 +367,7 @@ const GUIDES = [
   { id: 'latch', title: 'SR latch from a 74LS02', goal: 'One button switches an LED on, another switches it off. It stays that way after you let go.',
     idea: 'Two NOR gates hold each other: the output of each one goes to an input of the other. That loop remembers one bit. The 74LS02 has a different pin order from most other gate chips: its outputs come first.',
     steps: ['Put a 74LS02 across the gap and give it its supply. Hover over it: the outputs are pins 1, 4, 10 and 13.', 'Use two gates. Wire 1Y (pin 1) to 2B (pin 6), and 2Y (pin 4) to 1A (pin 2).', 'Put down two buttons across the gap. Wire one side of each to the + rail.', 'Wire the other side of the first button to 1B (pin 3), and of the second to 2A (pin 5).', 'An open input floats. Put a resistor of 1 kΩ from 1B and from 2A to the − rail, so they are low while nobody presses.', 'Lead 2Y (pin 4) through a resistor and an LED to the − rail.'],
-    then: 'Now keep both buttons pressed (select a button and choose Keep pressed), then let go of both. Which side wins?',
+    then: 'Now keep both buttons pressed (click a button, open the tab Part, choose Keep pressed), then let go of both. Which side wins?',
     finished: `supply V1 5
       wire V1+ T+3 red
       wire V1- T-3 black
