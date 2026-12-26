@@ -21,7 +21,9 @@ async function connect(port) {
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let id = 0; const wait = new Map(), logs = [], hear = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { const w = wait.get(d.id); wait.delete(d.id); d.error ? w.no(Error(d.error.message)) : w.ok(d.result); } else { if (d.method === 'Runtime.exceptionThrown') logs.push('EXCEPTION ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text)); if (d.method === 'Runtime.consoleAPICalled') logs.push(d.params.type + ' ' + d.params.args.map(a => a.value ?? a.description).join(' ')); hear.get(d.method)?.(d.params); } };
-  const send = (method, params = {}) => new Promise((ok, no) => { wait.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params })); });
+  const lost = () => Error('The test browser is gone: it was closed from outside, or it crashed.');
+  ws.onclose = () => { for (const w of wait.values()) w.no(lost()); wait.clear(); };                        // without this a test would wait forever
+  const send = (method, params = {}) => new Promise((ok, no) => { if (ws.readyState !== 1) return no(lost()); wait.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Page.enable');
   const run = async (f, ...args) => { const r = await send('Runtime.evaluate', { expression: typeof f === 'string' ? f : `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, replMode: false }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...o });

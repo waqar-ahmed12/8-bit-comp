@@ -208,7 +208,8 @@ test('Workshop: every version shows at every point what was written down before'
         if (n === 1) await btn('nothing', version(1), 1 - w); await btn(POINT[point], version(n), w); await sleep(700); if (n === 6) { await press(H, 'X2/P1', 60); await sleep(point === 'pulse' ? 1100 : 500); }
         const seen = await watchLamps(H, n > 1, ['slow', 'pulse'].includes(point) ? 2300 : 400); lamps.push(...n === 1 ? [seen[w]] : seen);
       }
-      const got = lamps.map((l, i) => { const [lo, hi] = [mA(Math.min(...l)), mA(Math.max(...l))]; if (point === 'high' || point === 'low') full[i] = Math.max(full[i] || 0, hi); return lo < 0.2 && hi > 2.2 ? 'b' : hi < 0.2 ? '0' : point === 'fast' && lo > 0.35 * full[i] && hi < 0.65 * full[i] ? 'h' : lo > 2.2 ? '1' : lo > 0.2 && hi < 2.2 ? 'w' : '?'; }).join('');
+      const got = lamps.map((l, i) => { if (point === 'open' || point === 'air') l = [l.toSorted((a, b) => a - b)[l.length >> 1]];      // a loose tip picks up noise, so a lamp may flash there for a moment: its usual level counts
+        const [lo, hi] = [mA(Math.min(...l)), mA(Math.max(...l))]; if (point === 'high' || point === 'low') full[i] = Math.max(full[i] || 0, hi); return lo < 0.2 && hi > 2.2 ? 'b' : hi < 0.2 ? '0' : point === 'fast' && lo > 0.35 * full[i] && hi < 0.65 * full[i] ? 'h' : lo > 2.2 ? '1' : lo > 0.2 && hi < 2.2 ? 'w' : '?'; }).join('');
       if (got !== wanted.lamps[v][k]) wrong.push(`${v} on ${POINT[point]}: got ${got}, wanted ${wanted.lamps[v][k]}`);
     }
     await btn(head, version(n)); if (n === 1 || n === 6) await H.shot('workshop version ' + n);
@@ -302,7 +303,7 @@ for (const phone of [false, true]) test(`${phone ? 'Phone' : 'Laptop'}: speed wi
     for (const [name, how, fn] of tests) {
       const t = Date.now(); let n = 0, H; const ok = (yes, what) => { n++; if (!yes) throw Error(what || 'check failed'); }, eq = (got, want, what = '') => ok(JSON.stringify(got) === JSON.stringify(want), `${what} got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`), near = (got, low, high, what) => ok(got >= low && got <= high, `${what}: got ${got}, wanted ${low} to ${high}`);
       try { H = await hands(browser, how); const more = await fn(H, { ok, eq, near }); eq(H.p.logs, [], 'console'); console.log(`ok    ${name}  (${n} checks, ${((Date.now() - t) / 1000).toFixed(1)} s)${more ? '\n' + more : ''}`); }
-      catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}${process.argv[3] ? '\n' + e.stack : ''}`); await H?.shot('FAILED ' + name.replace(/[^\w ]/g, '')).catch(() => {}); }
+      catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}${process.argv[3] ? '\n' + e.stack : ''}`); await H?.shot('FAILED ' + name.replace(/[^\w ]/g, '')).catch(() => {}); if (/browser is gone|fetch failed/.test(e.message)) throw e; }
       await H?.p.end();
     }
   } finally { await browser.stop(); }

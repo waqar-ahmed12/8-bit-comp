@@ -2,30 +2,17 @@
 
 State: 26 December 2026. Branch `verify-duet`, made from `duet-work`. Nothing was merged. There is no `main` yet, and nothing gets pushed to it without the owner's word.
 
-**The work stops here on purpose.** The open bench and parts 1 and 2 of the probe are ready. The owner tries them first. Nothing new gets built before that.
+**The work stops here on purpose.** The open bench and parts 1 and 2 of the probe are ready. The owner tests them first. Nothing new gets built before that.
 
-**Two small steps are still open:**
+## The owner's test
 
-1. Run `node test-browser.js` once more from start to end. In the last full run 33 of 34 tests passed. The failed one lost a tap, because the test browser reused a tab after a two-finger gesture. Every test now gets a new tab, and that test passes. After that only the warning "cannot keep up" was changed. The phone, time and phone speed tests were repeated, the full run was not.
-2. Update the private page on claude.ai. It is still the older version, without the bench.
+`TEST-GUIDE.html` tells the owner what to do, how to do it and what should happen. Open it with a double click. It is one file with its pictures inside and works without internet, so it can be used during a power cut.
 
-## What to try
+- Tests 1 to 5 are the main ones: build a lamp by hand, ruin it, the original probe, the five better probes, a real phone. They take about 45 minutes. Tests 6 to 12 are extra.
+- Each test gets "Good" or "Problem" and a note. The answers stay in the browser. "Copy my results" makes a text for the chat.
+- Every step was followed in Edge, with `index.html` opened as a file, and did what the guide says. Two tests need a person: number 5, because no real phone was available, and number 11, "Something of your own".
 
-Open `index.html` and choose "Bench". It takes about 15 minutes.
-
-| Try this | What should happen |
-|---|---|
-| Guided builds, 1. Build it from the steps, then press "Check my build". | The LED lights with about 9 mA. The check says "It works." |
-| Take the resistor away and connect the LED straight to the two rails. | It gets hot, smokes and dies within a few seconds, and stays dead until you replace it. With "Damage" off it lives. |
-| Build 2, "Show the finished circuit". Pull out the wire to 1B, then flip switch A. | The LED is lit nearly all the time, whatever the switch does: an open input reads high most of the time. |
-| Press "Why isn't it working?" once, then again. | First a hint, then the cause with the part marked on the bench. |
-| Build 3, the finished circuit. Press one button, let go, press the other. | The LED goes on and stays on, then goes off and stays off. |
-| Probe workshop, part 1. Touch LATCH with the green wire. | The lamp Q on the box goes on: your own probe changed the circuit. |
-| Version 6. Touch PULSE, wait two seconds. | L is lit, P flashes once per second, M stays lit. |
-| Projects: export a file, make a new bench, open the file. | The same circuit comes back. |
-| **On a real phone:** put down a wire with two taps, zoom with two fingers, hold a button. | The first tap zooms in, the next two place the wire. Fingers that zoom or move never add anything. |
-
-The last line matters most. A real phone is the one thing that could not be tested here.
+When the results come: repair the problems on this branch first. Go on with "Left" only when the owner has written "Approved".
 
 ## Done
 
