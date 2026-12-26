@@ -57,6 +57,7 @@ Building
 
 Ways to start
 - [x] Empty bench, no task: the default
+- [x] Own circuits saved under a name and used again in any project ("My blocks"), added on request before step 3
 - [x] Guided builds, checked by behaviour, not by wiring: 1 LED and resistor, 2 OR gate, 3 SR latch. Added on request before step 3: 4 the 555 that blinks, 5 the 555 with a pulse button. Step 3: 6 adder 74LS283, 7 subtraction 74LS86, 8 register from two 74LS173, 9 two registers on a bus through 74LS245, 10 program counter 74LS161, 11 RAM, then the full computer module by module; finished modules can be dropped in
 - [ ] (step 3) Finished circuits to copy and ruin: traffic light, dice, digital clock, the 8-bit computer
 

@@ -405,6 +405,15 @@ test('Layout: moving and turning a board takes everything along and changes no c
   // one part alone: a chip can only lie across the gap, so its quarter turn becomes a half turn
   const l = parse('supply V1 5\n74LS00 U1 f10\nled D1 red a30 a33'), r = L.rotate(l, new Set(['U1'])); eq(r.items.find(i => i.id === 'U1').r, 2); eq(L.legs, undefined); eq(legs(r.items.find(i => i.id === 'U1')).map(String).sort(), legs(l.find(i => i.id === 'U1')).map(String).sort(), 'the same holes');
 });
+test('Layout: a block of your own takes the whole breadboard, and works again elsewhere', (ok, eq) => {
+  const all = parse(H.GUIDES[3].finished), ids = l => l.map(i => i.id).sort().join(), supply = all.filter(i => i.t === 'wire' && [0, 1].some(e => L.terminals([all.find(q => q.id === 'V1')]).has(legs(i)[e] + ''))).map(i => i.id);
+  eq(supply.length, 2, 'two wires come from the supply'); const board = L.block(all, new Set(['B1'])), rest = all.filter(i => i.id !== 'V1' && !supply.includes(i.id));
+  eq(ids(board), ids(rest), 'the board brings all that is plugged in, not the supply and its wires'); eq(ids(L.block(all, new Set(['U1']))), ids(rest), 'one part on it is enough'); eq(ids(L.block(all, new Set(['B1', supply[0]]))), ids(rest), 'a chosen wire that would hang in the air stays behind');
+  eq(ids(L.block(all, new Set())), ids(all), 'nothing chosen: everything'); eq(ids(L.block(all, new Set(['B1', 'V1']))), ids(all), 'with the supply: everything');
+  let bench = parse(H.GUIDES[1].finished); const puts = []; for (let k = 0; k < 8; k++) { const put = L.below(bench, L.check(all)); eq(L.fits(bench, put), '', 'copy ' + (k + 1) + ' has room'); bench = [...bench, ...put]; puts.push(put); }
+  eq(new Set(bench.map(i => i.id)).size, bench.length, 'every name is new'); eq(ids(L.below([], all)), ids(all), 'on an empty bench');
+  const l = lab([...parse(H.GUIDES[1].finished), ...puts[0]]), led = puts[0].find(i => i.t === 'led').id; let seen = [0, 0]; for (let k = 0; k < 300; k++) { l.run(10); seen[+l.lit(led)]++; } ok(seen[0] > 60 && seen[1] > 60, 'the copy blinks: ' + seen);
+});
 test('Layout: a copy is wired like the original', (ok, eq) => {
   for (const items of CIRCUITS()) {
     const two = L.copy(items, items, 0, 60), back = new Map(two.map((t, k) => [t.id, items[k].id])); eq(new Set([...items, ...two].map(i => i.id)).size, 2 * items.length, 'new names'); eq(wiring(two, id => back.get(id)), wiring(items)); eq(wiring([...items, ...two], id => back.get(id) || id).split('\n').length, 2 * wiring(items).split('\n').length, 'and not joined with it');

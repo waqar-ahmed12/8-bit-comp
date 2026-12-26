@@ -145,6 +145,8 @@ function benchPart(root) {
     }
     g.append(s('line', { x1: a[0], y1: a[1], x2: z[0], y2: z[1], class: 'b-leg' }), body, live.smoke);
     g.append(text(flat ? mx : mx + (it.t === 'led' ? 1.3 : 0.6), flat ? my - (it.t === 'led' ? 1.3 : 0.6) : my + 0.25, 'b-name', nameOf(it), { 'text-anchor': flat ? 'middle' : 'start' }));
+    // A large capacitor says which leg is which: the first is +. On the side away from its name.
+    if (it.t === 'cap' && it.uf >= 1) for (const [[x, y], sign] of [[a, '+'], [z, '−']]) g.append(text(flat ? mx + (x - mx) * 0.4 : mx - 0.9, flat ? my + 1.3 : my + (y - my) * 0.4 + 0.3, 'b-name', sign, { 'text-anchor': 'middle' }));
     return live;
   }
   function drawWire(it) {
@@ -549,7 +551,7 @@ function benchPart(root) {
   const keep = (id, text) => h('label', { class: 'b-check' }, h('input', { type: 'checkbox', checked: held.has(id), onchange: e => { if (e.target.checked) held.add(id); else held.delete(id); flip(id, e.target.checked); } }), text);
   function inspect() {
     const out = [], told = h('div', { class: 'b-explain' }), explain = f => button('Explain what is happening here', () => told.replaceChildren(...f().map(t => rich(t)))); gatesLive = null;
-    const edit = () => [button('Turn', () => turnSel()), button('Copy', () => copySel()), button('Delete', () => removeSel())];
+    const edit = () => [button('Turn', () => turnSel()), button('Copy', () => copySel()), button('Delete', () => removeSel()), button('Save as a block', () => { showTab('drawer'); blockName.focus(); say2('Type a name for the block, then press Enter.'); })];
     if (spot) {
       const n = b.net(...spot), hs = n === undefined ? [] : joinedHoles(n), row = stripHoles(spot).length;
       out.push(h('h2', { text: placeName(...spot) }), h('p', { text: n === undefined ? `Nothing is plugged in here yet. ${row > 1 ? `Its ${row} holes are joined inside the board. The bench shows them.` : ''}` : `${hs.length} ${hs.length === 1 ? 'hole is' : 'holes and terminals are'} joined with it. The bench shows them.` }));
@@ -618,6 +620,30 @@ function benchPart(root) {
       ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],
     ['Probes', Object.keys(MODULES).filter(n => /^Probe|TestPoints/.test(n)).map(n => [`${n}: ${MODULES[n].about}`, n, {}])],
   ];
+  /* Circuits of your own, kept under a name for all projects. They are saved like projects, and checked like a file before they are used. */
+  const mine = h('div', { class: 'b-mine' }), blockName = h('input', { type: 'text', maxlength: 60, placeholder: 'Name, for example timer', 'aria-label': 'Name of the new block', onkeydown: e => { if (e.key === 'Enter') saveBlock(); } });
+  const blocks = () => { const l = loadJSON('bench.blocks', []); return Array.isArray(l) ? l.filter(b => b && typeof b.name === 'string' && Array.isArray(b.items)) : []; };
+  function saveBlock() {
+    const list = L.block(asNow(items), sel), want = blockName.value.trim(), old = blocks(); let name = want;
+    if (!items.length) return say2('The bench is empty. Build something first.');
+    if (!want) { blockName.focus(); return say2('Give the block a name first, for example timer.'); }
+    for (let k = 2; old.some(b => b.name === name); k++) name = `${want} (${k})`;
+    const ok = keepIt('bench.blocks', JSON.stringify([...old, { name, items: list }])); blockName.value = ''; minePane();
+    say2(`"${name}" is saved: ${things(list)}.` + (ok ? ' You find it in the drawer, in every project.' : ' But this browser does not keep it when you close the page. Export the bench as a file, under Projects.'));
+  }
+  const things = l => l.length === 1 ? '1 item' : `${l.length} parts and wires`;
+  function useBlock(block) {
+    let list; try { list = L.check(block.items); } catch (e) { return say2(`"${block.name}" cannot be used. ${e.message}`); }
+    const put = L.below(items, list); commit([...items, ...put]); setMode('select'); select(put.map(i => i.id)); fit();
+    say2(`"${block.name}" is on the bench: ${things(put)}. ` + (put.some(i => i.t === 'supply') ? 'It brought its own supply.' : 'It has no supply of its own: wire its rails to yours.'));
+  }
+  function minePane() {
+    const list = blocks(); let sure = null;
+    mine.replaceChildren(h('h3', { text: 'My blocks' }), h('p', { class: 'hint', text: 'Keep a circuit under a name and use it again in any project. Click its breadboard, then save. With nothing selected, the whole bench is saved.' }),
+      h('div', { class: 'bar' }, blockName, button('Save as a block', () => saveBlock())),
+      h('ul', { class: 'b-projects plain' }, list.map((b, k) => h('li', {}, h('span', {}, b.name, h('small', { text: things(b.items) })), button('Put on the bench', () => useBlock(b), { 'aria-label': `Put ${b.name} on the bench` }),
+        button('Delete', e => { if (sure !== k) { sure = k; e.target.textContent = 'Really delete?'; return; } keepIt('bench.blocks', JSON.stringify(blocks().filter((_, n) => n !== k))); minePane(); say2(`The block "${b.name}" is deleted. Copies on your benches stay.`); }, { 'aria-label': `Delete ${b.name}` })))));
+  }
   function drawerPane() {
     const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' });
     const fill = () => {
@@ -625,7 +651,7 @@ function benchPart(root) {
       list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, () => setMode('place', { name: text, t, more })))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
     };
     find.addEventListener('input', fill); fill();
-    panes.drawer.replaceChildren(h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), find, list);
+    panes.drawer.replaceChildren(h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), find, mine, list); minePane();
   }
 
   /* ---------- Projects: autosave, export, import ----------
@@ -703,7 +729,11 @@ function benchPart(root) {
     const list = H.GUIDES.map((g, k) => {
       const result = h('div', { class: 'b-result', role: 'status' });
       const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); result.scrollIntoView({ block: 'start' }); }, 20); };
-      return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: `${k + 1}. ${g.title}` }), h('span', { text: ' ' + g.goal })), h('p', { text: g.idea }), h('ol', {}, g.steps.map(t => h('li', { text: t }))),
+      // The parts of this build, taken from its finished circuit, so nobody has to change to the drawer
+      const need = L.lay(H.parse(g.finished)), parts = DRAWER.flatMap(d => d[1]).filter(([, t, more]) => need.some(i => i.t === t && ['n', 'ohm', 'color', 'uf'].every(key => !(key in more) || i[key] === more[key])));
+      return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: `${k + 1}. ${g.title}` }), h('span', { text: ' ' + g.goal })), h('p', { text: g.idea }),
+        h('div', { class: 'b-entries' }, parts.map(([text, t, more]) => button(text, () => setMode('place', { name: text, t, more }))), button('Wire', () => setMode('wire'))),
+        h('ol', {}, g.steps.map(t => h('li', { text: t }))),
         h('div', { class: 'bar' }, button('Start on an empty bench', () => { ready(`Build ${k + 1}: ${g.title}`, []); say2(`An empty bench for "${g.title}". Your other benches are saved under Projects.`); }, { class: 'main' }), button('Check my build', check),
           button('Show the finished circuit', () => { ready(`Build ${k + 1}, finished`, L.lay(H.parse(g.finished))); say2('The finished circuit is on a bench of its own. Your build is saved under Projects.'); })), result);
     });

@@ -291,6 +291,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-guide ol { margin: 0; padding-left: 1.4em; display: grid; gap: 4px; } .b-guide .predict { background: var(--board); }
 .b-touch, .b-touch > div { display: grid; gap: 6px; } .b-touch .choice button { min-height: 36px; padding: 3px 9px; font-size: 14px; } .b-story { font-size: 15px; font-variant-numeric: tabular-nums; }
 .b-table { border-collapse: collapse; font-size: 14px; } .b-table th, .b-table td { text-align: left; padding: 2px 10px 2px 0; } .b-table tr.miss td { color: var(--hi); font-weight: 650; }
+.b-mine { display: grid; gap: 8px; margin: 10px 0 14px; } .b-mine input { flex: 1 1 170px; min-width: 0; }
 .b-projects { display: grid; gap: 6px; } .b-projects li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .b-projects li span { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; } .b-projects small { margin-left: 8px; color: var(--soft); font-size: 14px; white-space: nowrap; } .b-projects li.now span { font-weight: 650; }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 /* drawing on the bench, in grid steps */

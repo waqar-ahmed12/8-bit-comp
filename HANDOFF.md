@@ -2,13 +2,13 @@
 
 State: 26 December 2026. Branch `verify-duet`, made from `duet-work`. Nothing was merged. There is no `main` yet, and nothing gets pushed to it without the owner's word.
 
-**The work stops here on purpose.** The open bench and parts 1 and 2 of the probe are ready. The owner asked for one addition before the test: the NE555 timer with two circuits. It is ready, too. The owner tests first. Nothing else gets built before that.
+**The work stops here on purpose.** The open bench and parts 1 and 2 of the probe are ready. The owner asked for two additions before the test: the NE555 timer with two circuits, and circuits that can be saved under a name and used again. Both are ready. The owner tests first. Nothing else gets built before that.
 
 ## The owner's test
 
 `TEST-GUIDE.html` tells the owner what to do, how to do it and what should happen. Open it with a double click. It is one file with its pictures inside and works without internet, so it can be used during a power cut.
 
-- Tests 1 to 5 are the main ones: build a lamp by hand, ruin it, the original probe, the five better probes, a real phone. They take about 45 minutes. Tests 6 to 14 are extra; 13 and 14 are the NE555.
+- Tests 1 to 5 are the main ones: build a lamp by hand, ruin it, the original probe, the five better probes, a real phone. They take about 45 minutes. Tests 6 to 15 are extra; 13 and 14 are the NE555, 15 is a saved block.
 - Each test gets "Good" or "Problem" and a note. The answers stay in the browser. "Copy my results" makes a text for the chat.
 - Every step was followed in Edge, with `index.html` opened as a file, and did what the guide says. Two tests need a person: number 5, because no real phone was available, and number 11, "Something of your own".
 
@@ -19,6 +19,7 @@ When the results come: repair the problems on this branch first. Go on with "Lef
 - The older pages: electronics, gates to memory, the 8-bit computer, Bluetooth, two 3D views, notes. Unchanged, except for the notes, which now cover the bench, too.
 - **The open bench.** Breadboards with real rules, wires, 74LS00 02 04 08 32 86, LEDs, resistors, capacitors, diodes, potentiometers, switches, buttons, supplies, clocks. Wrong wiring gives the wrong result of real life, including heat, smoke and dead parts. Undo, copy with wiring, groups, labels, many projects, files, a meter, a probe that never disturbs, explanations only on demand, guided builds 1 to 3.
 - **The NE555 timer,** `src/chips/NE555.js`, with guided builds 4 (blinks by itself) and 5 (one pulse per press). Its limits, voltages and currents are those of the TI datasheet SLFS022K, and its times follow the formulas there to about 3 %.
+- **My blocks,** in the drawer. A block is one or more whole breadboards with everything plugged into them, kept under a name in this browser and put into any project as a copy with new names. A wire that leaves the boards stays behind.
 - **The probe, parts 1 and 2.** The original two-wire probe from real parts, and five improvements, each a real circuit that can be opened. A question before each step.
 
 `BENCH-PLAN.md` has the full list of what was asked for, with ticks, and where the numbers come from.
@@ -59,7 +60,7 @@ node test-browser.js
 - `test-browser.js`: the finished page in a real browser, about 10 minutes. It starts Edge or Chrome by itself, without a window, and works with real mouse, key and finger input at laptop size (1536 × 730) and phone size (375 × 760). At the end it prints the folder with its pictures. If it finds no browser, put the full path of one into the environment variable `BROWSER`.
 - A word after the last two runs only the tests with that word in their name: `node test-browser.js phone`.
 
-Last full run, 26 December 2026: `test.js` and `test-bench.js` passed, and all 37 tests of `test-browser.js` passed in Edge.
+Last full run, 26 December 2026: `test.js` and `test-bench.js` passed, and all 39 tests of `test-browser.js` passed in Edge.
 
 To see whether `test-browser.js` can fail at all, the page was broken on purpose in 13 ways, one at a time. It noticed 12. The test that missed one was made stricter, and now it notices all 13.
 

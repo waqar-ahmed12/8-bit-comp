@@ -85,7 +85,7 @@ textarea { display: block; width: 100%; min-height: 76px; margin: 4px 0 14px; pa
 <h2>Before the power goes</h2>
 <ol>
 <li>Charge the laptop and the phone.</li>
-<li>Press this button. The bench opens in a second tab, so you know that it works.<br><a class="btn" href="index.html#bench" target="bench" style="margin:8px 0 0">Open the bench</a></li>
+<li>Press this button. The bench opens in a second tab, so you know that it works.<br><a class="btn" href="index.html#bench" target="bench" style="margin:8px 0 0">Open the bench</a><br>Nothing happens? Then this guide is open inside another app, such as Claude or WhatsApp, and that app does not open other pages. Go to the folder of this guide in File Explorer and double-click <code>index.html</code>. Then click <b>Bench</b> at the top.</li>
 <li>Send two files from this folder to your phone: <code>index.html</code>, which you need for test 5, and <code>TEST-GUIDE.html</code>, this guide. Send them to yourself as documents, for example in WhatsApp, or use a USB cable.</li>
 </ol>
 </section>
@@ -238,7 +238,7 @@ textarea { display: block; width: 100%; min-height: 76px; margin: 4px 0 14px; pa
 </div>
 </details>
 
-<section><h2>More tests, if the power is still off</h2><p style="margin:0">About an hour and a half for all nine. Do only those you like. Tests 13 and 14 are the new 555 timer.</p></section>
+<section><h2>More tests, if the power is still off</h2><p style="margin:0">About an hour and a half for all ten. Do only those you like. New: tests 13 and 14, the 555 timer, and test 15, circuits that you save and use again.</p></section>
 
 <details name="test" data-min="5">
 <summary><h3>One missing wire</h3></summary>
@@ -385,6 +385,24 @@ textarea { display: block; width: 100%; min-height: 76px; margin: 4px 0 14px; pa
 <p class="see"><b>You see:</b> the LED stays lit while you hold it. It goes out when you let go, or up to about one second later. A real 555 does the same: a pressed button counts more than the full capacitor, and the bouncing contact can start one more pulse.</p></li>
 <li>Click the resistor <b>R1</b>. On the right, change <b>Ohms</b> to 300000 and press Enter. Click the button once.
 <p class="see"><b>You see:</b> the LED stays lit for a little more than three seconds.</p></li>
+</ol>
+</div>
+</details>
+
+<details name="test" data-min="5">
+<summary><h3>Save a circuit and use it again</h3></summary>
+<div class="in">
+<p>A block is a circuit that you keep under a name, for example “timer”.</p>
+<ol>
+<li>Open <b>Guided builds</b>, then <b>4. 555 timer that blinks by itself</b>. Press <b>Show the finished circuit</b>.</li>
+<li>Click the long groove in the middle of the breadboard, at its right end, where no parts are. Then open <b>Part</b>.
+<p class="see"><b>You see:</b> “B1: breadboard”. If you see the name of a hole, click a little beside it.</p></li>
+<li>Press <b>Save as a block</b>. Type <b>timer</b> and press Enter.
+<p class="see"><b>You see:</b> “timer” in the list <b>My blocks</b>, in the drawer.</p></li>
+<li>Open <b>Projects</b> and press <b>New empty bench</b>. Then open <b>Drawer</b> and press <b>Put on the bench</b> beside “timer”. Press it again.
+<p class="see"><b>You see:</b> two breadboards with the whole circuit. They are dark, because the supply was not part of the block.</p></li>
+<li>Put down a <b>Supply, 5 V</b> from the drawer. With <b>Wire</b>, connect its red + to the upper red rail of a board, and its black − to the upper blue rail.
+<p class="see"><b>You see:</b> the LED of this board blinks.</p></li>
 </ol>
 </div>
 </details>

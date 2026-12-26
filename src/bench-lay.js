@@ -213,6 +213,20 @@ function beside(items, list, rails) {
   }
   return second;
 }
+// What becomes a block of your own: whole breadboards, with everything plugged into them. A wire that leaves them stays behind. Nothing chosen: the whole bench
+function block(items, ids) {
+  if (!ids.size) return items;
+  const boards = boardsOf(items), all = new Set(ids);
+  for (const it of items) if (ids.has(it.id) && it.t !== 'board' && !posts(it)) for (const [x, y] of legs(it)) { const k = hole(boards, x, y); if (k) all.add(byId(boards, k).id); }
+  const mine = along(items, all).all, list = items.filter(i => mine.has(i.id)), kept = boardsOf(list), post = terminals(list);
+  return list.filter(i => i.t !== 'wire' || legs(i).every(([x, y]) => hole(kept, x, y) || post.has(key(x, y))));
+}
+// A copy of a block below everything else, where it always fits
+function below(items, list) {
+  if (!items.length) return copy(items, list);
+  const [p, q] = [items, list].map(l => l.map(body)), low = (l, k) => Math.min(...l.map(b => b[k]));
+  return copy(items, list, Math.round(low(p, 0) - low(q, 0)), Math.ceil(Math.max(...p.map(b => b[3])) - low(q, 1)) + 3);
+}
 // The parts inside, laid out on the bench at x, y. name: the item that is taken apart
 function unpack(items, it) { const m = MODULES[it.t], inner = lay(m.items).map(i => ({ ...i, ...it.set?.[i.id] })); return copy(items, inner, it.x, it.y); }
 
@@ -239,6 +253,6 @@ function check(list) {
   }
   return out;
 }
-return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, beside, unpack, check, limit, LIMIT, boardsOf, last };
+return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, beside, block, below, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;
