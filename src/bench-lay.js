@@ -206,7 +206,7 @@ function check(list) {
   const seen = new Set(), out = [];
   for (const i of list) {
     if (!i || typeof i.id !== 'string' || !/^[A-Z]{1,3}\d{1,7}$/.test(i.id) || seen.has(i.id)) throw Error('A part in this file has no proper name.');
-    if (typeof i.t !== 'string' || !(Object.hasOwn(CHIPS, i.t) || Object.hasOwn(MODULES, i.t) || Object.hasOwn(LETTER, i.t))) throw Error(`This file uses a part that this bench does not have: ${String(i.t).slice(0, 30)}`);
+    if (typeof i.t !== 'string' || !(Object.hasOwn(CHIPS, i.t) || Object.hasOwn(MODULES, i.t) || Object.hasOwn(LETTER, i.t))) throw Error(`This file uses a part that this bench does not have: ${String(i.t).slice(0, 30)}.`);
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
     values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);

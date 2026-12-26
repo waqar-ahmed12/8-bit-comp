@@ -57,7 +57,7 @@ function benchPart(root) {
   }
   const side = h('aside', { class: 'panel b-side', 'aria-label': 'Parts, guided builds and projects' }, tabRow, ...Object.values(panes));
   root.append(h('div', { class: 'b-wrap' }, main, side));
-  function showTab(id) { for (const k in tabs) { tabs[k].setAttribute('aria-selected', k === id); panes[k].hidden = k !== id; } if (id === 'part') inspect(); if (id === 'files') filesPane(); }
+  function showTab(id) { for (const k in tabs) { tabs[k].setAttribute('aria-selected', k === id); panes[k].hidden = k !== id; } if (id === 'part') inspect(); if (id === 'files') { saveNow(); filesPane(); } }
   // The help stays while the part above it changes
   const detail = h('div', { class: 'b-detail' }), whyBox = h('div', { class: 'b-why' }), legend = h('p', { class: 'hint', hidden: true, text: 'Thick and red: high. Thin and grey: low. Yellow: in between. Dashed: nothing holds it.' });
   panes.part.append(detail, h('h3', { text: 'Help, only when you ask' }), h('div', { class: 'bar' }, button("Why isn't it working?", () => whyAsk()), h('label', { class: 'b-check' }, h('input', { type: 'checkbox', onchange: e => { showLevels = e.target.checked; legend.hidden = !showLevels; live(true); } }), 'Colour the wires by level')), legend, whyBox);
@@ -604,7 +604,7 @@ function benchPart(root) {
   function unpackPart(id) {
     const it = itemOf(id), down = (l, dy) => l.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x, y + dy]) } : { ...i, y: i.y + dy }), out = L.unpack(items, { ...it, y: it.y + MODULES[it.t].size[1] + 6 });
     let dy = 0; while (dy < 800 && L.fits(items, down(out, dy))) dy += 4;
-    const placed = down(out, dy); commit([...items, ...placed]); select(placed.map(i => i.id)); fit(); say2(`The circuit inside ${id} now lies below it, built from real parts. ${id} itself is still there.`);
+    const placed = down(out, dy); commit([...items, ...placed]); select(placed.map(i => i.id)); fit(); say2(`The circuit inside ${id} now lies below it, built from real parts. It has no supply yet.`);
   }
 
   /* ---------- The drawer ---------- */
@@ -642,7 +642,7 @@ function benchPart(root) {
   // A project that cannot be read stays as it is: it is never replaced by an empty one
   function open(id) {
     saveNow(); const row = projects().find(p => p.id === id); let list, data; if (!row) return false;
-    try { data = loadJSON('bench.p.' + id, null); if (!data) throw Error('Its parts are missing.'); list = L.check(data.items); } catch (e) { say2(`"${row.name}" cannot be opened. ${e.message} Nothing in it was changed.`); return false; }
+    try { data = loadJSON('bench.p.' + id, null); if (!data) throw Error('Its data is missing or damaged.'); list = L.check(data.items); } catch (e) { say2(`"${row.name}" cannot be opened. ${e.message} Nothing in it was changed.`); return false; }
     start(row, list, Array.isArray(data.dead) ? data.dead : []); say2(`Opened "${row.name}".`); return true;
   }
   let unseen = true;
@@ -673,7 +673,7 @@ function benchPart(root) {
   }
   async function readFile(input) {
     const f = input.files[0]; if (!f) return;
-    try { if (f.size > 20e6) throw Error('It is too large.'); const data = JSON.parse(await f.text()), list = L.check(Array.isArray(data) ? data : data?.items); newProject(String(data.name || f.name.replace(/(\.bench)?\.json$/i, '')).slice(0, 80), list); say2(`Opened "${project.name}" from the file: ${list.length} parts and wires.`); }
+    try { if (f.size > 20e6) throw Error('It is too large.'); const data = JSON.parse(await f.text()), list = L.check(Array.isArray(data) ? data : data?.items); newProject(String(data.name || f.name.replace(/(\.bench)?\.json$/i, '')).slice(0, 80), list); say2(`Opened "${project.name}" from the file: ${list.length} ${list.length === 1 ? 'item' : 'items'}.`); }
     catch (err) { say2('This file cannot be opened. ' + (err instanceof SyntaxError ? 'It is not a bench file.' : err.message)); }
     input.value = '';
   }
@@ -699,7 +699,7 @@ function benchPart(root) {
   function buildsPane() {
     const list = H.GUIDES.map((g, k) => {
       const result = h('div', { class: 'b-result', role: 'status' });
-      const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); }, 20); };
+      const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); result.scrollIntoView({ block: 'nearest' }); }, 20); };
       return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: `${k + 1}. ${g.title}` }), h('span', { text: ' ' + g.goal })), h('p', { text: g.idea }), h('ol', {}, g.steps.map(t => h('li', { text: t }))),
         h('div', { class: 'bar' }, button('Start on an empty bench', () => { ready(`Build ${k + 1}: ${g.title}`, []); say2(`An empty bench for "${g.title}". Your other benches are saved under Projects.`); }, { class: 'main' }), button('Check my build', check),
           button('Show the finished circuit', () => { ready(`Build ${k + 1}, finished`, L.lay(H.parse(g.finished))); say2('The finished circuit is on a bench of its own. Your build is saved under Projects.'); })), result);
@@ -716,7 +716,7 @@ function benchPart(root) {
         { q: 'Touch FLOATING (an open input) with the red wire, then with the green wire. What do the lamps show?', options: ['Red lights', 'Green lights', 'Neither lights'], right: 2, try: [['RED', 'open'], ['GREEN', 'open']], why: 'Neither lights, and that looks exactly like touching nothing. This probe cannot tell an open wire from no wire.' },
         { q: 'BETWEEN is at 1.5 V: neither a proper low nor a proper high. Touch it with the green wire. What happens?', options: ['Green lights, as for a low', 'Nothing lights', 'Both light'], right: 0, try: [['GREEN', 'mid']], why: 'The green lamp lights as if the point were low. The probe shows no "in between": it only shows whether enough current flows.' },
         { q: 'FAST CLOCK swings 10,000 times per second. What do you see with the red wire?', options: ['It blinks fast', 'A steady glow, weaker than on HIGH', 'Nothing'], right: 1, try: [['RED', 'fast']], why: 'Half of the time no current flows, and your eye takes the average: a steady, weaker glow. You cannot tell a fast clock from a weak voltage.' },
-        { q: 'HIGH is a 74LS output, at about 3.8 V on its own. Touch it with the red wire. What happens to the output?', options: ['It stays at 3.8 V', 'It sinks to about 3.2 V', 'It falls to 0 V'], right: 1, try: [['RED', 'high']], why: 'It sinks to about 3.2 V: the red lamp draws around 4 mA from an output that the datasheet promises only 0.4 mA. The line "Red wire" above shows the voltage of its tip.' },
+        { q: 'HIGH is a 74LS output, at about 3.8 V on its own. Touch it with the red wire. What happens to the output?', options: ['It stays at 3.8 V', 'It sinks to about 3.2 V', 'It falls to 0 V'], right: 1, try: [['RED', 'high']], why: 'It sinks to about 3.2 V: the red lamp draws around 4 mA from an output that the datasheet promises only 0.4 mA. The line below "Touch with the red wire" shows the voltage at its tip.' },
         { q: 'LATCH is the set input of a latch, held low by 1 kΩ. Touch it with the green wire and watch the lamp Q on the box.', options: ['Nothing changes', 'The latch sets itself'], right: 1, try: [['GREEN', 'latch']], why: 'The green wire pushes current from 5 V into the point and lifts it above 2 V. The probe changed the circuit it was meant to watch.' },
       ] },
     { v: 'Probe2', title: 'One tip', text: 'Two wires are clumsy. Here both are joined into one tip, so red and green watch the same point.', wires: ['TIP'],
@@ -769,7 +769,7 @@ function benchPart(root) {
       return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: k ? `Version ${k + 1}: ${st.title}` : `Part 1. ${st.title}` })), h('p', { text: st.text }), h('p', { class: 'hint', text: `Parts: ${partsList(st.v)}.` }),
         h('div', { class: 'bar' }, button(st.real ? 'Build it on the bench from real parts' : 'Put it on the bench', () => shopFor(st), { class: 'main' })),
         h('div', { class: 'b-touch' }, st.wires.map(t => h('div', {}, h('b', { text: t === 'TIP' ? 'Touch with the tip:' : `Touch with the ${t.toLowerCase()} wire:` }), keys(t), st.real ? stories[t] = h('p', { class: 'b-story' }) : null))),
-        ...st.asks.map(a => predict({ q: a.q, options: a.options, right: a.right, runLabel: 'Now try it on the bench', run: run(a), why: a.why })));
+        ...st.asks.map(a => { const e = predict({ q: a.q, options: a.options, right: a.right, runLabel: 'Now try it on the bench', run: async () => { await run(a)(); setTimeout(() => e.scrollIntoView({ block: 'nearest' })); }, why: a.why }); return e; }));
     });
     panes.probe.replaceChildren(h('p', { text: 'Your probe, then five improvements, one problem and one fix at a time. Guess first, then try it on the bench.' }),
       h('p', { class: 'hint', text: 'These probes are real circuits on the bench: they draw current and can disturb what they touch, just like the one you build. The Probe tool above the bench is different. It reads the simulation directly and never disturbs anything.' }), ...parts);
@@ -780,7 +780,7 @@ function benchPart(root) {
   function lampLine(tip) {
     const mine = [...b.parts.values()].filter(p => !p.id.includes('/')), red = tip === 'RED', word = tip.toLowerCase(), led = mine.find(p => p.t === 'led' && (p.item.color || 'red') === word), r = led && mine.find(p => p.t === 'resistor' && p.n.includes(led.n[0]) && p !== led);
     if (!led?.e || !r?.e) return `The ${word} LED or its resistor is missing.`;
-    const v = x => x.toFixed(2) + ' V', V = b.V, n = red ? r.n.find(k => k !== led.n[0]) : led.n[1], up = V[r.n.find(k => k !== led.n[0])], i = led.e.i, gate = b.chips.flatMap(p => p.gates).find(g => g.node === n && g.rate > 20), knee = S.LED[word][0].toFixed(1);
+    const v = x => (Math.abs(x) < 0.005 ? '0' : x.toFixed(2)) + ' V', V = b.V, n = red ? r.n.find(k => k !== led.n[0]) : led.n[1], up = V[r.n.find(k => k !== led.n[0])], i = led.e.i, gate = b.chips.flatMap(p => p.gates).find(g => g.node === n && g.rate > 20), knee = S.LED[word][0].toFixed(1);
     if (!touching(tip)) return `The ${word} wire touches nothing, so no current can flow. Its lamp stays dark.`;
     if (gate) return `The point swings ${Math.round(gate.rate / 2).toLocaleString('en')} times per second. On average ${H.amps(i)} flow through the ${word} LED, so it glows weaker than on a steady level.`;
     if (i < 1e-4) return red ? `The tip is at ${v(V[n])}. The red LED needs about ${knee} V before it lets current through, so its lamp stays dark.` : `The tip is at ${v(V[n])}, so only ${v(up - V[n])} are left up to the 5 V supply. The green LED needs about ${knee} V before it lets current through, so its lamp stays dark.`;
@@ -791,7 +791,7 @@ function benchPart(root) {
   drawerPane(); buildsPane(); probePane(); showTab('drawer');
   const last = recall('bench.last'), known = projects();
   if (![...known.filter(p => p.id === last), ...known].some(p => open(p.id))) newProject('My bench');
-  setMode('select'); if (kept) say2('');
+  if (kept) say2('');
   root.enter = () => { if (unseen) { unseen = false; fit(); setRun(true); } else setView(); lastFrame = 0; cancelAnimationFrame(frameId); frameId = requestAnimationFrame(frame); };
   root.leave = () => { cancelAnimationFrame(frameId); saveNow(); };
   addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });

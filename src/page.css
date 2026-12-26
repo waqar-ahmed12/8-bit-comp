@@ -340,7 +340,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
   .b-wrap { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) clamp(360px, 28vw, 440px); height: calc(100vh - 72px); min-height: 460px; margin-bottom: -20px; }
   .b-main { min-height: 0; padding: 8px 12px; display: grid; gap: 8px 16px; grid-template: "head clock" auto "tools tools" auto "stage stage" minmax(0, 1fr) "message message" auto / minmax(0, 1fr) auto; align-items: center; }
   .b-clock { grid-area: clock; } .b-tools { grid-area: tools; } .b-stage { grid-area: stage; height: 100%; } .b-message { grid-area: message; max-width: none; }
-  .b-side { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 4px 14px 12px; } .b-tabs { position: sticky; top: 0; z-index: 1; padding-top: 8px; background: var(--board); }
+  .b-side { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 4px 14px 12px; } .b-tabs { position: sticky; top: 0; z-index: 1; padding-top: 8px; background: var(--board); } .b-side :is(button, summary, input, select) { scroll-margin-top: 116px; }
 }
 /* On a smaller screen everything is one column, and the bench stays in view above the panel */
 @media (max-width: 1179px) {
