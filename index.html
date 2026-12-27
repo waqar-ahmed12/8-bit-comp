@@ -4813,7 +4813,7 @@ function benchPart(root) {
   const say2 = t => say(message, finger ? HANDS.reduce((w, [a, z]) => w.replace(a, z), t || '') : t || '');
 
   const tools = {}, tool = (id, text, title) => tools[id] = button(text, () => setMode(id), { 'aria-pressed': 'false', title });
-  const colorPick = h('select', { 'aria-label': 'Wire colour', hidden: true, onchange: e => { color = e.target.value; } }, h('option', { value: '', text: 'auto colour' }), WIRE.map(c => h('option', { value: c, text: c })));
+  const colorPick = h('select', { 'aria-label': 'Wire colour', title: 'For new wires. A wire at + stays red, a wire at − stays black', hidden: true, onchange: e => { color = e.target.value; } }, h('option', { value: '', text: 'auto colour' }), WIRE.map(c => h('option', { value: c, text: c })));
   const meterMode = h('select', { 'aria-label': 'Meter measures', hidden: true, onchange: () => { if (b.meter) { b.meter.mode = meterMode.value; reload(); } readings(); } }, [['volt', 'volts'], ['amp', 'amperes'], ['ohm', 'ohms']].map(([v, t]) => h('option', { value: v, text: t })));
   const undoB = button('Undo', () => undo(), { title: 'Ctrl+Z' }), redoB = button('Redo', () => redo(), { title: 'Ctrl+Y' });
   const toolBar = h('div', { class: 'b-tools' },
@@ -4880,7 +4880,7 @@ function benchPart(root) {
   }
   // Is this point + or −? Then a wire from here is red or black by custom.
   function pole(q) { const k = q && b.at(...q), end = k && k.slice(k.lastIndexOf(':') + 1); return ['+', 'r0', 'r18'].includes(end) ? 'red' : ['-', 'r1', 'r19'].includes(end) ? 'black' : ''; }
-  const wireColor = (a, z) => color || pole(a) || pole(z) || SIGNAL[items.filter(i => i.t === 'wire').length % SIGNAL.length];
+  const wireColor = (a, z) => pole(a) || pole(z) || color || SIGNAL[items.filter(i => i.t === 'wire').length % SIGNAL.length];
 
   /* ---------- Drawing ----------
      Each function returns the drawing of one item as { g } and, beside it, the pieces that change while the bench runs. */
@@ -5238,7 +5238,7 @@ function benchPart(root) {
     mode = m; kind = k || null; first = null; if (m !== 'meter') redLead = null; gGhost.replaceChildren(); ghosted = ''; aim = null;
     for (const id in tools) tools[id].setAttribute('aria-pressed', id === m);
     svg.dataset.mode = m; colorPick.hidden = m !== 'wire'; meterMode.hidden = m !== 'meter';
-    say2({ select: 'Click a part to see it, drag it to move it. Click a hole to see what it is joined with. Drag the table to look around. Shift and drag selects an area.', wire: 'Click a hole or terminal, then the next. The wire finds its own way. Esc stops.', probe: 'Touch any point. This probe reads the simulation and never disturbs the circuit.', meter: 'Click where the red lead goes, then the black lead. Beside the button you choose what it measures.', place: !kind ? '' : two(kind.t) ? `${kind.name}: click where the ${{ led: 'long leg (+)', diode: 'anode (the end without the ring)', cap: kind.more.uf >= 1 ? '+ leg' : 'first leg' }[kind.t] || 'first leg'} goes, then the other leg. Esc stops.` : `Click on the bench to put down ${kind.name}. R turns it, Esc stops.` }[m]);
+    say2({ select: 'Click a part to see it, drag it to move it. Click a hole to see what it is joined with. Drag the table to look around. Shift and drag selects an area.', wire: 'Click a hole or terminal, then the next. The wire finds its own way. Beside the buttons you choose its colour; at + it is always red, at − always black. Esc stops.', probe: 'Touch any point. This probe reads the simulation and never disturbs the circuit.', meter: 'Click where the red lead goes, then the black lead. Beside the button you choose what it measures.', place: !kind ? '' : two(kind.t) ? `${kind.name}: click where the ${{ led: 'long leg (+)', diode: 'anode (the end without the ring)', cap: kind.more.uf >= 1 ? '+ leg' : 'first leg' }[kind.t] || 'first leg'} goes, then the other leg. Esc stops.` : `Click on the bench to put down ${kind.name}. R turns it, Esc stops.` }[m]);
     overlay(); readings();
   }
   // A new item of this kind with its middle at the pointer, in the nearest holes where it fits. On a turned board it is turned as well.
