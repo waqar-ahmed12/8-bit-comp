@@ -36,6 +36,11 @@ test('The page: no function of the bench has the name of another one', (ok, eq) 
   ok(names.length > 100, 'found them'); eq(names.filter((n, k) => names.indexOf(n) !== k), []);
 });
 
+test('The page: every kind of part has a text on how to use it', (ok, eq) => {
+  const text = fs.readFileSync(__dirname + '/src/bench-ui.js', 'utf8').split('const HOW = {')[1].split('};')[0], has = [...text.matchAll(/^ +(\w+): '/gm)].map(m => m[1]);
+  eq([...Object.keys(H.NAME), 'chip', 'probe'].filter(t => !has.includes(t)), []);
+});
+
 test('Wires that meet on the table are joined', (ok, eq, near) => {
   // the owner's circuit: the black wire is two pieces that meet beside the supply
   const items = to => [...parse('supply V1 5\nwire V1+ T+3 red\nled D1 green T+9 a9\nresistor R1 330 c9 T-4'), { id: 'W2', t: 'wire', color: 'black', p: [[-6, 3], [-4.5, 3], [-4.5, 1], [-5, 1]] }, { id: 'W3', t: 'wire', color: 'black', p: [to, [2, 1]] }];

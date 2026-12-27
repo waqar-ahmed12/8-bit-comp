@@ -289,7 +289,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-pane input[type="search"], .b-pane input[type="text"], .b-pane input[type="number"], .b-pane textarea { width: 100%; min-height: 38px; padding: 6px 8px; border: 1.5px solid var(--low); border-radius: 6px; background: var(--board); }
 .b-field { display: grid; gap: 2px; font-family: var(--label); } .b-field input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--blue); }
 .b-props { display: grid; gap: 8px; } .b-check { display: flex; align-items: center; gap: 6px; min-height: 32px; font-family: var(--label); } .b-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
-.b-drawer { display: grid; gap: 8px; } .b-entries { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .b-entries button { text-align: left; font-size: 15px; }
+.b-drawer { display: grid; gap: 8px; } .b-entries { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .b-entries button { text-align: left; font-size: 15px; } .b-picked { flex: 1 0 100%; }
 .b-explain:empty, .b-why:empty, .b-result:empty, .b-story:empty { display: none; }
 .b-explain, .b-why, .b-result { display: grid; gap: 6px; background: var(--well); border-radius: 8px; padding: 10px 12px; }
 .b-why .b-oldnote { display: none; } .b-why.old .b-oldnote { display: block; } .b-why.old > :not(.b-oldnote) { opacity: 0.6; }
@@ -5443,6 +5443,26 @@ function benchPart(root) {
   const slider = (name, value, set) => field(name, h('input', { type: 'range', min: 0, max: 1, step: 0.01, value, oninput: e => set(+e.target.value) }));
   const pickColour = (it, list, now) => field('Colour', h('select', { onchange: e => change(it.id, { color: e.target.value }) }, list.map(k => h('option', { value: k, text: k, selected: now === k }))));
   const keep = (id, text) => h('label', { class: 'b-check' }, h('input', { type: 'checkbox', checked: held.has(id), onchange: e => { if (e.target.checked) held.add(id); else held.delete(id); flip(id, e.target.checked); } }), text);
+  /* How to use each kind of part: in the drawer when it is picked, and in the Part tab */
+  const HOW = {
+    board: 'The five holes of a short row are joined inside. The gap in the middle separates the two halves. The long rails marked + and − carry the supply along the board.',
+    supply: 'Wire + to a red rail and − to a blue rail. Click the key on its case to switch it on or off. Set the volts in the Part tab; most chips want 5 V.',
+    resistor: 'It limits the current. Either way round. Put its two legs in different rows. In front of an LED, 330 Ω is a good start. Change the value in the Part tab.',
+    led: 'The leg marked + goes toward the supply or the output, the other leg toward −. Always put a resistor in the same path, or it burns.',
+    diode: 'Current goes one way only: from the anode to the cathode, the end with the ring. Turn it round and it blocks.',
+    cap: 'It stores charge and fills slowly through a resistor. From 1 µF up it has a + leg, which goes to the higher voltage. A larger value means a longer time.',
+    button: 'Put it across the gap. Pressing joins the left legs to the right legs. For a chip input: wire one side to the input and the other to −, and add a 10 kΩ resistor from the input to +. The input is then high, and low while you press. Press and hold it on the bench, or tick Keep pressed in the Part tab.',
+    switch: 'Put its three legs in three different columns. The middle leg is joined to the left or the right leg. For a logic input: middle to the input, one side to +, the other to −. Click it to flip.',
+    pot: 'Put its three legs in three different columns. Wire the two outer legs to + and −. The middle leg then gives any voltage in between. Turn the knob in the Part tab.',
+    wire: 'Choose the Wire tool, click one hole, then the next. It joins them.',
+    label: 'Only a note on the bench. It does nothing in the circuit.',
+    CLOCK: 'It switches between high and low by itself. Wire its supply, then its output to the input that needs a beat. Set the speed in the Part tab.',
+    NE555: 'A timer. Put it across the gap, pin 1 next to the notch. Pin 1 GND to −, pins 8 VCC and 4 RESET to +. For ready circuits open Guided builds and pick a 555 one.',
+    chip: 'Put it across the gap, pin 1 next to the notch. Give VCC +5 V and GND −, or nothing happens. The Part tab names its pins. An input that is left open floats.',
+    probe: 'Wire its + and − to a 5 V supply. Then lead a wire from its tip to the point you want to test, and watch its lamps.',
+    TestPoints: 'Wire its + and − to a 5 V supply. Each terminal then carries another kind of signal. Lead the tip of a probe to one and see what the probe says.',
+  };
+  const howTo = t => HOW[t] || (CHIPS[t] ? HOW.chip : HOW.probe);
   function inspect() {
     const out = [], told = h('div', { class: 'b-explain' }), explain = f => button('Explain what is happening here', () => told.replaceChildren(...f().map(t => rich(t)))); gatesLive = null;
     const edit = () => [button('Turn', () => turnSel()), button('Copy', () => copySel()), button('Cut', () => cutSel()), button('Delete', () => removeSel()), button('Save as a block', () => { showTab('drawer'); blockName.focus(); say2('Type a name for the block, then press Enter.'); })];
@@ -5453,6 +5473,7 @@ function benchPart(root) {
     } else if (sel.size === 1) {
       const id = [...sel][0], it = itemOf(id), p = b.parts.get(id), c = CHIPS[it.t], m = MODULES[it.t], props = h('div', { class: 'b-props' });
       out.push(h('h2', { text: `${id}: ${c ? `${it.t}, ${c.about}` : m ? m.about : H.NAME[it.t]}` }));
+      out.push(h('h3', { text: 'How to use it' }), h('p', { text: howTo(it.t) }));
       if (p?.dead) out.push(h('p', { class: 'b-bad', text: `${id} is dead. It got too hot.` }), button('Replace it, free of charge', () => { b.parts.delete(id); reload(); render(); inspect(); save(); say2(`${id} is new. If the reason is still there, it will die again.`); }, { class: 'main' }));
       if (it.t === 'resistor' || it.t === 'pot') props.append(num(it, 'ohm', 'Ohms', it.ohm));
       if (it.t === 'cap') props.append(num(it, 'uf', 'Microfarads', it.uf));
@@ -5540,10 +5561,10 @@ function benchPart(root) {
         button('Delete', e => { if (sure !== k) { sure = k; e.target.textContent = 'Really delete?'; return; } keepIt('bench.blocks', JSON.stringify(blocks().filter((_, n) => n !== k))); minePane(); say2(`The block "${b.name}" is deleted. Copies on your benches stay.`); }, { 'aria-label': `Delete ${b.name}` })))));
   }
   function drawerPane() {
-    const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' });
+    const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
     const fill = () => {
       const q = find.value.trim().toLowerCase(), groups = DRAWER.map(([name, all]) => [name, all.filter(([text, t]) => !q || (text + ' ' + t).toLowerCase().includes(q))]).filter(g => g[1].length);
-      list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, () => setMode('place', { name: text, t, more })))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
+      list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
       if (q) list.after(mine); else list.before(mine);                          // what you search for stands right below the search box
     };
     find.addEventListener('input', fill); fill();
