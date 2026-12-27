@@ -270,7 +270,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-pins .lv-high, .b-gatelist .lv-high, .b-probeword.lv-high { fill: var(--hi); color: var(--hi); font-weight: 700; }
 .b-pins .lv-between, .b-probeword.lv-between { fill: light-dark(#8a6500, #f4c20d); color: light-dark(#8a6500, #f4c20d); font-weight: 700; }
 .b-pins .lv-open, .b-gatelist .lv-open, .b-probeword.lv-open { text-decoration: underline dashed; }
-.b-gatelist { margin: 6px 0; padding-left: 1.4em; font: 14px/1.7 var(--mono); } .b-gatelist span + span { margin-left: 6px; }
+.b-gatelist { margin: 6px 0; padding-left: 1.4em; font: 14px/1.7 var(--mono); } .b-gatelist span + span { margin-left: 6px; } .b-low { text-decoration: overline; } .b-pane textarea.b-bytes { font: 13px/1.5 var(--mono); white-space: pre; overflow: auto; }
 /* the side */
 .b-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1.5px solid var(--rule); margin-bottom: 10px; }
 .b-tabs button { border: 0; border-radius: 6px 6px 0 0; background: transparent; min-height: 40px; padding-inline: 10px; }

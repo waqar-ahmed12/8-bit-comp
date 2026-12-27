@@ -12,6 +12,8 @@ const quirk = name => { let x = 2166136261; for (let i = 0; i < name.length; i++
 /* ---------- Chips ----------
    Each file in chips/ calls defineChip once. */
 const CHIPS = {};
+// For chips with numbers inside: levels, lowest bit first, as a number, and back
+const asNumber = levels => levels.reduceRight((n, h) => 2 * n + +!!h, 0), asBits = (n, count) => range(count).map(i => n >> i & 1);
 // c inputs of n are high
 // CMP: the first pin is above the second (such an output only pulls down or lets go). CLOCK: swings by itself.
 // TIMER: RESET low switches off, else TRIG low switches on, else THRES high switches off, else it stays. DRAIN: the same, but it only pulls down or lets go.
@@ -23,17 +25,21 @@ const FAMILY = {
   LS: { low: [0.15, 25, 0.05], high: [1.35, 100], work: [3.5, 3.3], most: 7.2, sink: [0.008, 8] },            // SN74LS00 datasheet, TI SDYA009C
   LM339: { low: [0.05, 20, 0.013], high: null, work: [2, 1.9], most: 38, sink: [0.016, 6] },                  // onsemi LM339/D: 130 mV at 4 mA, 16 mA typ. at 1.5 V
   NE555: { low: [0.05, 11, 0.2], high: [1.2, 5], work: [4, 3.8], most: 18, sink: [0.2, 200] },   // TI SLFS022K: 0.1 V at 5 mA, 0.15 V at 8 mA, high 3.3 V at 100 mA. It promises to work from 4.5 V
+  BUS: { low: [0.15, 8.5, 0.1], high: [1.35, 30], work: [3.5, 3.3], most: 7.2, sink: [0.024, 24] },           // LS with strong outputs that can let go, SN74LS245 datasheet: low at most 0.4 V at 12 mA and 0.5 V at 24 mA, 40 to 225 mA when shorted
+  ROM: { low: [0.01, 100, 0.02], high: [0.01, 300], work: [3.5, 3.3], most: 6.5, sink: [0.0021, 2.1] },       // AT28C16 datasheet: low at most 0.4 V at 2.1 mA, high at least 2.4 V at 0.4 mA, never above 6.25 V
+  HC: { low: [0.01, 28, 0.08], high: [0.01, 33], work: [2, 1.9], most: 7.2, sink: [0.006, 6] },               // SN74HC595 datasheet: 0.17 V away from ground and 0.2 V from VCC at 6 mA
 };
 function defineChip(d) {
   const bad = why => { throw Error(`Chip ${d.name}: ${why}`); }, pins = d.pins.trim().split(/\s+/);
   const pin = name => { const i = pins.indexOf(name); return i < 0 ? bad(`there is no pin called ${name}`) : i; };
   if (pins.length % 2 && !d.row || new Set(pins).size < pins.length) bad('pins must be an even number of different names');
-  const gates = d.logic.trim().split(/\s*\n\s*/).map(line => {
-    const m = line.match(/^(\S+) = (\w+)\((.*)\)$/) || bad(`cannot read "${line}"`);
-    if (!KIND[m[2]]) bad(`unknown gate ${m[2]}`);
-    return { out: pin(m[1]), kind: m[2], in: m[3] ? m[3].split(/\s*,\s*/).map(pin) : [] };
+  // One gate for each output. With run, a line is a block with several outputs, which run works out together
+  const gates = d.logic.trim().split(/\s*\n\s*/).flatMap((line, block) => {
+    const m = line.match(d.run ? /^(.+) = (\w+)\((.*)\)$/ : /^(\S+) = (\w+)\((.*)\)$/) || bad(`cannot read "${line}"`), ins = m[3] ? m[3].split(/\s*,\s*/).map(pin) : [];
+    if (!d.run && !KIND[m[2]]) bad(`unknown gate ${m[2]}`);
+    return m[1].split(/\s+/).map(out => ({ out: pin(out), kind: m[2], in: ins, block }));
   });
-  CHIPS[d.name] = { load: 1, family: 'LS', ...d, pins, gates, vcc: pin('VCC'), gnd: pin('GND'), ins: [...new Set(gates.flatMap(g => g.kind === 'CMP' ? [] : g.in))].map(i => { const l = d.levels?.[pins[i]]; return Array.isArray(l) ? [i, pin(l[0]), l[1]] : [i, -1, l]; }), inside: (d.inside || []).map(([a, b, r]) => [pin(a), pin(b), r]) };
+  CHIPS[d.name] = { load: 1, family: 'LS', deep: 3, ...d, pins, gates, vcc: pin('VCC'), gnd: pin('GND'), low: (d.low || '').split(' ').filter(Boolean).map(pin), ins: [...new Set(gates.flatMap(g => g.kind === 'CMP' ? [] : g.in))].map(i => { const l = Array.isArray(d.levels) ? d.levels : d.levels?.[pins[i]]; return Array.isArray(l) ? [i, pin(l[0]), l[1]] : [i, -1, l]; }), inside: (d.inside || []).map(([a, b, r]) => [pin(a), pin(b), r]) };
 }
 
 /* ---------- Parts with a circuit inside ----------
@@ -45,9 +51,9 @@ function defineModule(m) { MODULES[m.name] = m; }
 /* ---------- Where things are ----------
    A part keeps the grid points of its legs. Whether a leg is connected follows only from what lies under it. */
 const turn = (x, y, r) => r === 1 ? [-y, x] : r === 2 ? [-x, -y] : r === 3 ? [y, -x] : [x, y];          // r quarter turns, clockwise
-const dip = n => range(n).map(i => i < n / 2 ? [i, 0] : [n - 1 - i, -3]);
+const dip = (n, deep) => range(n).map(i => i < n / 2 ? [i, 0] : [n - 1 - i, -deep]);
 const LEGS = { switch: [[0, 0], [1, 0], [2, 0]], pot: [[0, 0], [1, 0], [2, 0]], button: [[0, 0], [2, 0], [0, -3], [2, -3]], supply: [[0, 0], [0, 3]] };
-const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pins.map((_, i) => [i, 0]) : dip(c.pins.length) : m ? m.posts.map(p => [p[1], p[2]]) : LEGS[t] || []; };
+const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pins.map((_, i) => [i, 0]) : dip(c.pins.length, c.deep) : m ? m.posts.map(p => [p[1], p[2]]) : LEGS[t] || []; };
 const legs = it => it.p ? [it.p[0], it.p[it.p.length - 1]]
   : shape(it.t).map(([x, y]) => { const q = turn(x, y, it.r || 0); return [it.x + q[0], it.y + q[1]]; });
 
@@ -244,10 +250,12 @@ class Part {
       const input = (pin, ref, k = ref < 0 ? 1.1 : 1) => { const q = { pin, ref, k, part: this, h: 0, th: ref < 0 ? k + 0.05 * quirk(`${it.id}.${pin}`) : 0.002 * quirk(`${it.id}.${pin}`), node: 0, gnd: 0, gates: [] }; this.ins.push(q); return q; };
       this.ins = []; d.ins.forEach(q => input(...q));
       this.gates = d.gates.map((g, k) => {
-        const q = 1 + 0.15 * quirk(`${it.id}/${k}`), o = { part: this, pin: g.out, kind: g.kind, is: KIND[g.kind], open: !this.family.high || g.kind === 'DRAIN', hold: 0, ins: g.kind === 'CMP' ? [input(g.in[0], g.in[1])] : g.in.map(i => this.ins.find(x => x.pin === i)), out: OFF, next: OFF, due: -1, n: 0, rate: 0, ns: [d.delay[1] * q, d.delay[0] * q, d.delay[0] * q], node: 0, hi: null, lo: null, hz: 0, swing: 0, beats: 0 };
+        const q = 1 + 0.15 * quirk(`${it.id}/${k}`), o = { part: this, pin: g.out, kind: g.kind, is: KIND[g.kind], open: !this.family.high || g.kind === 'DRAIN', hold: 0, ins: g.kind === 'CMP' ? [input(g.in[0], g.in[1])] : g.in.map(i => this.ins.find(x => x.pin === i)), out: OFF, next: OFF, due: -1, n: 0, rate: 0, ns: [d.delay[1] * q, d.delay[0] * q, (d.delay[2] ?? d.delay[0]) * q], wake: (d.delay[3] || 0) * q, block: null, want: OFF, node: 0, hi: null, lo: null, hz: 0, swing: 0, beats: 0 };
         o.ins.forEach(i => i.gates.push(o));
         return o;
       });
+      // A block: some inputs and the outputs that follow from them. was: the levels it saw last. mem: what it remembers, null without supply
+      this.blocks = []; if (d.run) this.gates.forEach((g, k) => { g.block = this.blocks[d.gates[k].block] ||= { part: this, kind: g.kind, ins: g.ins, gates: [], was: null, mem: null }; g.block.gates.push(g); });
     }
     if (it.t === 'switch') { this.pos = +!!it.on; this.contacts = [0, 1].map(k => ({ on: k === this.pos, e: null, run: 0 })); }
     if (it.t === 'button') { this.pos = +!!it.on; this.contacts = [{ on: !!it.on, e: null, run: 0 }]; }
@@ -415,7 +423,7 @@ class Bench {
       for (const p of chips) {
         const v = V[p.vcc] - V[p.gnd], live = v > p.family.work[+p.live];
         if (Math.abs(v - p.v) > 1e-3) { p.v = v; again = true; for (const e of p.pads) e.vcc = v; }
-        if (live !== p.live) { p.live = live; again = true; if (!live) for (const g of p.gates) { g.next = OFF; g.due = -1; g.hold = 0; this.put(g, OFF); } }
+        if (live !== p.live) { p.live = live; again = true; if (!live) { for (const g of p.gates) { g.next = OFF; g.due = -1; g.hold = 0; this.put(g, OFF); } for (const k of p.blocks) k.was = k.mem = null; } }
         const push = p.gates.filter(g => !g.open), up = push.filter(g => g.out === 1).length / (push.length || 1), s = p.chip.supply;
         p.rail.v0 = (s[1] + (s[0] - s[1]) * up) / 1000;
       }
@@ -426,7 +434,7 @@ class Bench {
     for (const g of this.groups) { this.bank(g); this.flush(g); g.cache.clear(); g.now = this.snap(g); g.seen = [g.now]; this.moving.add(g); g.calm = 0; if (g.caps.length) this.next(g, 1); }
     this.look();
     this.read(this.inputs);
-    for (const p of chips) if (p.live) for (const g of p.gates) this.judge(g);
+    for (const p of chips) if (p.live) { for (const k of p.blocks) this.think(k); for (const g of p.gates) this.judge(g); }
   }
   // Remember a solved state: voltages, currents, power, and what flows into the rails
   snap(g, s = { v: new Float64Array(g.nodes.length), i: new Float64Array(g.els.length), w: new Float64Array(g.els.length), rail: new Float64Array(g.hubs.length), ns: 0, z: null }) {
@@ -489,17 +497,24 @@ class Bench {
 
   /* ---------- Gates ---------- */
   read(list) {
-    const { V, noise } = this;
-    for (const q of list) { const ref = V[q.gnd] + noise[q.gnd], zero = V[q.part.gnd], h = V[q.node] + noise[q.node] - (q.ref < 0 ? ref : zero + q.k * (ref - zero)) > q.th ? 1 : 0; if (h !== q.h) { q.h = h; if (q.part.live) for (const g of q.gates) this.judge(g); } }
+    const { V, noise } = this; let blocks = null;
+    for (const q of list) { const ref = V[q.gnd] + noise[q.gnd], zero = V[q.part.gnd], h = V[q.node] + noise[q.node] - (q.ref < 0 ? ref : zero + q.k * (ref - zero)) > q.th ? 1 : 0; if (h !== q.h) { q.h = h; if (q.part.live) for (const g of q.gates) if (g.block) (blocks ||= new Set()).add(g.block); else this.judge(g); } }
+    if (blocks) for (const k of blocks) this.think(k);                            // once all of its inputs are read
+  }
+  // What do the outputs of a block follow from its inputs? Without a change of the inputs this changes nothing, so it may be asked again at any time.
+  // ponytail: no setup times. Data that changes in the same instant as the clock counts as not yet changed; a warning for "too close" would go here
+  think(k) {
+    const d = k.part.chip, now = k.ins.map(q => q.h), out = d.run(now, k.was || now, k.mem ||= d.start ? d.start(this.rnd) : {}, k.part.item);
+    k.was = now; k.gates.forEach((g, i) => { g.want = out[i] == null ? OFF : +!!out[i]; this.judge(g); });
   }
   // What should this output be, and when will it get there? A pulse shorter than the delay is swallowed.
   judge(g) {
     let c = 0; for (const q of g.ins) c += q.h;
-    const want = g.kind === 'CLOCK' ? g.swing : g.is(c, g.ins.length, g) ? g.open ? OFF : 1 : 0;
+    const want = g.block ? g.want : g.kind === 'CLOCK' ? g.swing : g.is(c, g.ins.length, g) ? g.open ? OFF : 1 : 0;
     if (want === g.next) return;
     g.next = want;
     if (want === g.out) { g.due = -1; return; }
-    g.due = this.t + g.ns[want] * (0.98 + 0.04 * this.rnd());
+    g.due = this.t + (g.out === OFF && g.wake || g.ns[want]) * (0.98 + 0.04 * this.rnd());
     this.queue.push(g.due, g);
   }
   put(g, out) { g.out = out; if (g.hi) g.hi.on = out === 1; if (g.lo) g.lo.on = out === 0; }
@@ -614,7 +629,7 @@ class Bench {
   // Count the changes on the net under the logic probe
   look() { const w = this.watch; if (!w || w.net === undefined) return; const l = this.level(w.net); if (l !== w.level && l !== 'between') { w.count++; w.level = l; } }
 }
-return { Bench, Solver, Element, curve, CHIPS, defineChip, MODULES, defineModule, KIND, FAMILY, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
+return { Bench, Solver, Element, curve, CHIPS, asNumber, asBits, defineChip, MODULES, defineModule, KIND, FAMILY, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
 })();
-const defineChip = BenchSim.defineChip, defineModule = BenchSim.defineModule;
+const { defineChip, defineModule, asNumber, asBits } = BenchSim;
 if (typeof module !== 'undefined') module.exports = BenchSim;

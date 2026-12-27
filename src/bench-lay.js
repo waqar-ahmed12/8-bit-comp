@@ -13,7 +13,7 @@ const byId = (boards, k) => boards.find(b => b.id === k.slice(0, k.lastIndexOf('
 function frame(it) {
   const c = CHIPS[it.t], m = MODULES[it.t];
   if (it.t === 'board') return [-1, -1, it.n, 20];
-  if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, -2.75, c.pins.length / 2 - 0.5, -0.25];
+  if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, 0.25 - c.deep, c.pins.length / 2 - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
   return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
 }
@@ -183,7 +183,7 @@ function withWiring(items, ids) {
 // Copies with new names. Groups stay groups of their own.
 function copy(items, chosen, dx = 0, dy = 0) {
   const name = namer(items), groups = new Map(); let g = Math.max(0, ...items.map(i => i.g || 0));
-  return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
+  return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.data) n.data = { ...it.data }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
 }
 // Rails have a gap after every fifth hole. A wire that was plugged into a rail takes the nearest free hole of the rail it lands on.
 // For every leg: true in a rail, false in a row of five, null where there is no hole
@@ -233,12 +233,31 @@ function check(list) {
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
     values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
     if (i.t === 'board') n.n = i.n === 30 ? 30 : 63; if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
+    if (CHIPS[i.t]?.bytes) { n.data = {}; for (const [a, v] of Object.entries(i.data || {})) if (+a >= 0 && +a < CHIPS[i.t].bytes && Number.isInteger(+a) && Number.isInteger(v) && v >= 0 && v < 255) n.data[+a] = v; }
     if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
     if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
     out.push(n);
   }
   return out;
 }
-return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, beside, unpack, check, limit, LIMIT, boardsOf, last };
+/* ---------- The bytes in a memory chip as text ----------
+   Each line has the address of its first byte and 16 bytes, all in hex. Lines with nothing but empty bytes (ff) are left out. */
+const hex = (n, w) => n.toString(16).padStart(w, '0');
+function dump(data = {}, size) {
+  const lines = new Set(Object.keys(data).filter(a => data[a] < 255).map(a => a >> 4));
+  return [...lines].sort((a, b) => a - b).map(l => `${hex(l * 16, 3)}: ${Array.from({ length: Math.min(16, size - l * 16) }, (_, k) => hex(data[l * 16 + k] ?? 255, 2)).join(' ')}`).join('\n');
+}
+// The way back. An address is optional: without one, bytes follow each other from 0. Throws in plain words.
+function undump(text, size) {
+  const data = {}; let a = 0;
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (/^[0-9a-f]{1,4}:$/i.test(w)) { a = parseInt(w, 16); continue; }
+    if (!/^[0-9a-f]{1,2}$/i.test(w)) throw Error(`"${w.slice(0, 12)}" is not a byte. Write two hex digits for each byte, from 00 to ff, with spaces between them.`);
+    if (a >= size) throw Error(`That is too much: the chip has ${size.toLocaleString('en')} bytes, and its last address is ${hex(size - 1, 3)}.`);
+    const v = parseInt(w, 16); if (v < 255) data[a] = v; else delete data[a]; a++;
+  }
+  return data;
+}
+return { dump, undump, frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, beside, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;
