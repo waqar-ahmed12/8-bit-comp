@@ -226,7 +226,12 @@ function why(b, { paused } = {}) {
     const way = []; for (let k = to; prev.get(k); k = prev.get(k)[0]) way.unshift(prev.get(k)[1]);
     find('Read the display of the supply. How much current flows, and how much voltage is left?', way.length ? `+ and − are joined directly. The way from + to − goes through ${list(way.map(w => `{${w}}`))}. One of these wires is in the wrong place.` : '+ and − are joined directly, through the legs of a part.', way);
   }
-  if (on) for (const [k, n] of b.nets) if (isRail(k) && !k.includes('/') && !held[n] && b.on[n].length > 1) { const [board, r] = k.split(':'), q = +r.slice(1); find('Follow the rails. Are they all connected to the supply? Top and bottom are not joined inside the board, and neither are the rails of two boards.', `The ${q < 2 ? 'upper' : 'lower'} ${q % 18 ? '−' : '+'} rail of {${board}} is in use, but no wire connects it with the supply.`, wiresAt(k)); }
+  // A rail that nothing holds: with signal pins on it but no supply pin, it can be a bus line at rest
+  if (on) for (const [k, n] of b.nets) if (isRail(k) && !k.includes('/') && !held[n] && b.on[n].length > 1) {
+    const [board, r] = k.split(':'), q = +r.slice(1), name = `${q < 2 ? 'upper' : 'lower'} ${q % 18 ? '−' : '+'} rail of {${board}}`, { ins, outs, all } = look(b, n, held);
+    if (ins.length + outs.length && !all.some(({ p, leg }) => p.chip && [p.chip.vcc, p.chip.gnd].includes(leg))) find('Follow the rails. Does anything drive each of them right now?', `Nothing drives the ${name} right now, so it floats. That is normal for a bus line that nobody is using. If the rail should bring power, wire it to the supply.`, wiresAt(k));
+    else find('Follow the rails. Are they all connected to the supply? Top and bottom are not joined inside the board, and neither are the rails of two boards.', `The ${name} is in use, but no wire connects it with the supply.`, wiresAt(k));
+  }
   if (on) for (const p of chips) {
     if (odd.has(p.id)) continue;
     const miss = [[p.vcc, `VCC (pin ${p.chip.vcc + 1}) with +`], [p.gnd, `GND (pin ${p.chip.gnd + 1}) with −`]].filter(([n]) => !held[n]);

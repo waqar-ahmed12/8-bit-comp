@@ -349,6 +349,18 @@ test('"Why isn\'t it working?" finds each mistake first or second, and stays qui
   for (const t of [mistakes.half('74LS86'), mistakes.adder(true), ...H.GUIDES.map(g => g.finished)]) { const l = lab(t); for (let k = 0; k < 4; k++) { l.run(300); eq(H.why(l.b), [], 'correct circuit'); for (const id of l.ids('switch')) l.flip(id, k & 1); } }
   return `      ${mistakes.length - quiet} mistakes found; ${quiet} have no wrong wire (chance, bounce, wrong type of chip) and get no finding`;
 });
+test('A rail that nothing holds: a bus line is not taken for a missing supply', (ok, eq) => {
+  const base = `board B1 0 0 63\nboard B2 0 24 63\n${POWER}74LS04 U1 f10\nwire a10 T+10\nwire j16 B-16\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\n`;
+  const rail = more => { const l = lab(base + more, { noise: false }); l.run(1); return H.why(l.b).filter(f => f.hint.startsWith('Follow the rails')).map(f => f.cause); };
+  const bus = /^Nothing drives the upper \+ rail of \{B2\} right now.*normal for a bus line/, power = /^The upper \+ rail of \{B2\} is in use, but no wire connects it with the supply\.$/;
+  const one = (more, want, what) => { const found = rail(more); ok(found.length === 1 && want.test(found[0]), `${what}: ${JSON.stringify(found)}`); };
+  one('wire B2.T+59 j30\nwire B2.T+4 j12', bus, 'two inputs, no output');
+  one('LM339 U3 f45\nwire j47 B+47\nwire a47 T-47\nwire j49 B+49\nwire j48 B-48\nwire j46 B2.T+46\nwire B2.T+59 j30', bus, 'an output that lets go');
+  eq(rail('wire i10 B-9\nwire i11 B2.T+4\nwire B2.T+59 j30'), [], 'a line that an output drives');
+  one('74LS04 U3 f45\nwire a45 B2.T+45\nwire j51 B-51', power, 'VCC of a chip');
+  one('74LS04 U3 f45\nwire a45 B2.T+45\nwire j51 B-51\nwire B2.T+59 j30', power, 'VCC of a chip and an input');
+  one('resistor R1 330 B2.T+4 a55\nled D1 red b55 b57\nwire a57 T-57\nresistor R2 330 B2.T+10 a60\nled D2 red b60 b62\nwire a62 T-61', power, 'only LEDs');
+});
 test('Every part and every point can be explained, also inside the probes', (ok, eq) => {
   const good = (list, who) => { ok(list.length, 'nothing to say about ' + who); for (const s of list) ok(typeof s === 'string' && s.length > 5 && !/undefined|NaN|null|Infinity|\[object/.test(s), `${who}: ${s}`); }; let n = 0;
   for (const v of ['Probe1', 'Probe2', 'Probe3', 'Probe4', 'Probe5', 'Probe6']) for (const p of ['high', 'open', 'fast']) {
@@ -413,6 +425,25 @@ test('Layout: a block of your own takes the whole breadboard, and works again el
   let bench = parse(H.GUIDES[1].finished); const puts = []; for (let k = 0; k < 8; k++) { const put = L.below(bench, L.check(all)); eq(L.fits(bench, put), '', 'copy ' + (k + 1) + ' has room'); bench = [...bench, ...put]; puts.push(put); }
   eq(new Set(bench.map(i => i.id)).size, bench.length, 'every name is new'); eq(ids(L.below([], all)), ids(all), 'on an empty bench');
   const l = lab([...parse(H.GUIDES[1].finished), ...puts[0]]), led = puts[0].find(i => i.t === 'led').id; let seen = [0, 0]; for (let k = 0; k < 300; k++) { l.run(10); seen[+l.lit(led)]++; } ok(seen[0] > 60 && seen[1] > 60, 'the copy blinks: ' + seen);
+});
+test('Layout: a box takes the circuit or the whole breadboard, and the circuit works again in other holes', (ok, eq) => {
+  const all = parse(H.GUIDES[1].finished), ids = l => l.map(i => i.id).sort().join(), b1 = all.find(i => i.id === 'B1'), rect = (l, t, r, d) => [[l, t], [r, t], [r, d], [l, d]], area = rect(b1.x - 0.5, b1.y - 0.5, b1.x + b1.n - 1, b1.y + 19.5);
+  const some = L.boxed(all, area), whole = L.boxed(all, area, true), V1 = all.find(i => i.id === 'V1'), feed = all.filter(i => i.t === 'wire' && legs(i).some(q => L.terminals([V1]).has(q + ''))).map(i => i.id);
+  ok(['U1', 'S1', 'S2', 'R1', 'D1'].every(i => some.has(i)) && !some.has('B1') && !some.has('V1'), 'the circuit, not the board: ' + [...some]); eq(ids(all.filter(i => !whole.has(i.id))), ids(all.filter(i => i.id === 'V1' || feed.includes(i.id))), 'the whole board, not the supply');
+  eq(L.boxed(all, rect(500, 500, 510, 510)).size, 0, 'nothing there'); eq(L.boxed(all, rect(500, 500, 510, 510), true).size, 0);
+  // an uneven shape: round the chip and S2, past S1 which lies between them. Drawn the other way round it takes the same
+  const at = id => L.body(all.find(i => i.id === id)), [c, s1, s2] = ['U1', 'S1', 'S2'].map(at), low = s1[3] + 1, shape = [[c[0] - 0.5, c[1] - 0.5], [c[0] - 0.5, c[3] + 0.5], [s2[2] + 0.5, c[3] + 0.5], [s2[2] + 0.5, s2[1] - 0.5], [s2[0] - 0.5, s2[1] - 0.5], [s2[0] - 0.5, low], [c[2] + 0.5, low]];
+  for (const [way, p] of [['', shape], ['backwards', [...shape].reverse()]]) { const got = L.boxed(all, p); eq(['U1', 'S1', 'S2'].map(i => got.has(i)), [true, false, true], 'around S1 ' + way); }
+  eq(L.boxed(all, rect((c[0] + c[2]) / 2, (c[1] + c[3]) / 2, (c[0] + c[2]) / 2 + 0.2, (c[1] + c[3]) / 2 + 0.2)).has('U1'), true, 'a small shape inside a chip touches it');
+  // moved a little wrong, every part finds its holes, and + stays +
+  const mine = all.filter(i => some.has(i.id)), rest = all.filter(i => !some.has(i.id)), rails = L.onRail(all, mine), by = (l, u, v) => l.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v });
+  for (const [u, v] of [[20, 0], [20, 1], [21, -2], [19, 3]]) {
+    const off = by(mine, u, v), n = L.nudge(rest, off, rails), put = L.seat(rest, by(off, ...n), rails); eq(L.fits(rest, put), '', 'fits: ' + [u, v]); eq(L.onRail([...rest, ...put], put), rails, 'the same rails: ' + [u, v]);
+    const l = lab([...rest, ...put]); l.run(5); for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { l.flip('S1', a); l.flip('S2', b); eq(l.lit('D1'), !!(a || b), 'works after the move'); }
+  }
+  // saved without the board, checked like a file, and put on another board
+  const list = L.check(JSON.parse(JSON.stringify(L.circuit(all, some)))), parts = list.filter(i => i.t !== 'board'); eq([ids(parts), list.length - parts.length], [ids(mine), 1]); eq(L.onRail(list, parts), rails, 'the holes are known again');
+  const led = parse('supply V1 5\nled D1 red a30 a33\nwire b30 T+30'), two = led.filter(i => i.id !== 'V1' && i.t !== 'board'), down = L.shift(led, new Set(two.map(i => i.id)), 0, 1), w = down.find(i => i.t === 'wire'); eq(L.onRail(down, [w]), L.onRail(led, [led.find(i => i.t === 'wire')]), 'one row further down, + is still +');
 });
 test('Layout: a copy is wired like the original', (ok, eq) => {
   for (const items of CIRCUITS()) {

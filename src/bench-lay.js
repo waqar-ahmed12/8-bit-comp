@@ -51,13 +51,18 @@ function fits(others, moving) {
 }
 /* Nobody hits a hole exactly. How many steps must something still move to lie well? A board clicks onto its neighbours; a chip, a switch or a button looks for the nearest holes for all its legs,
    first where no two legs share a strip: for a chip that is across the gap. [0, 0] if it fits where it is, however wrong that may be, or if there is no place nearby. */
+// A circuit of several parts (rails: from onRail) looks for the nearest place where every leg that was in a hole finds one again.
 const STEPS = [-2, -1, 0, 1, 2].flatMap(u => [-3, -2, -1, 0, 1, 2, 3].map(v => [u, v])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-function nudge(others, moving) {
+function nudge(others, moving, rails) {
   const one = moving[0], bs = boardsOf(moving), go = ([u, v]) => moving.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }), here = boardsOf(others); let tries = [];
   if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + 21], [o.x, o.y - 21]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
   else if (moving.length === 1 && !one.p && !posts(one) && legs(one).length) {
     const strips = d => legs(go(d)[0]).map(([x, y]) => hole(here, x, y)), shared = d => { const k = strips(d); return k.length - new Set(k).size; };
     tries = STEPS.filter(d => strips(d).every(Boolean)); if (tries[0] + '' !== '0,0') tries.sort((p, q) => shared(p) - shared(q));
+  }
+  else if (rails && moving.length > 1 && !bs.length) {
+    const lost = (list, which) => list.some((it, n) => legs(it).some(([x, y], e) => which(rails[n][e]) && !hole(here, x, y)));
+    return STEPS.find(d => { const at = go(d); if (lost(at, on => on === false)) return false; const put = seat(others, at, rails, true); return !lost(put, on => on !== null) && !fits(others, put); }) || [0, 0];
   }
   return tries.find(d => !fits(others, go(d))) || [0, 0];
 }
@@ -173,6 +178,20 @@ function rotate(items, ids) {
   }
   return { items, why, rest };
 }
+// Is this point inside the shape with these corners? And does the line from one point to another cross this rectangle?
+const inside = (shape, [x, y]) => shape.reduce((is, [x1, y1], k) => { const [x2, y2] = shape[(k + 1) % shape.length]; return y1 > y !== y2 > y && x < x1 + (x2 - x1) * (y - y1) / (y2 - y1) ? !is : is; }, false);
+function crosses([l, t, r, d], [x1, y1], [x2, y2]) {
+  let from = 0, to = 1;
+  for (const [step, room] of [[x1 - x2, x1 - l], [x2 - x1, r - x1], [y1 - y2, y1 - t], [y2 - y1, d - y1]]) if (!step) { if (room <= 0) return false; } else if (step < 0) from = Math.max(from, room / step); else to = Math.min(to, room / step);
+  return from < to;
+}
+/* What a shape drawn on the bench, given by its corners, takes: each part it touches, and each wire that begins and ends in it.
+   whole: also the breadboards it touches, with everything plugged into them. Otherwise the circuit without its breadboard, and with its wiring. */
+function boxed(items, shape, whole) {
+  const touches = q => inside(shape, [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]) || shape.some((p, k) => crosses(q, p, shape[(k + 1) % shape.length]));
+  const ids = new Set(items.filter(i => i.t === 'wire' ? legs(i).every(q => inside(shape, q)) : (whole || i.t !== 'board') && touches(body(i))).map(i => i.id));
+  return whole ? along(items, ids).all : withWiring(items, ids);
+}
 // The selection with its wiring: wires whose ends both belong to it, or of which one end is on a supply rail
 function withWiring(items, ids) {
   const { all } = along(items, ids), boards = boardsOf(items), mine = new Set(), rail = k => /:r\d+$/.test(k);
@@ -186,16 +205,19 @@ function copy(items, chosen, dx = 0, dy = 0) {
   return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
 }
 // Rails have a gap after every fifth hole. A wire that was plugged into a rail takes the nearest free hole of the rail it lands on.
-// For every leg: true in a rail, false in a row of five, null where there is no hole
-const onRail = (items, list) => { const boards = boardsOf(items); return list.map(it => legs(it).map(([x, y]) => { const k = hole(boards, x, y); return k && /:r/.test(k); })); };
+// One of several takes the same rail as before, so that a circuit one row further down does not get + and − the wrong way round. If it lands past the end of the board, it takes the last hole.
+// For every leg: the name of its rail (r0, r1, r18, r19), false in a row of five, null where there is no hole
+const onRail = (items, list) => { const boards = boardsOf(items); return list.map(it => legs(it).map(([x, y]) => { const k = hole(boards, x, y); return k && (k.match(/:(r\d+)$/)?.[1] ?? false); })); };
 function seat(others, moving, rails, rough) {                                  // rough: do not lay the wires again, for a quick look
   const boards = [...boardsOf(others), ...boardsOf(moving)], taken = used([...others, ...boardsOf(moving)]);
+  const many = moving.length > 1, plugged = many && moving.flatMap((it, n) => legs(it).filter((_, e) => rails[n]?.[e] === false)).map(([x, y]) => hole(boards, x, y)).find(Boolean), home = plugged && byId(boards, plugged);
   return moving.map((it, n) => {
-    if (!it.p || !rails[n]?.includes(true)) return it;
+    if (!it.p || !rails[n]?.some(Boolean)) return it;
     const p = [...it.p]; let moved = false;
     rails[n].forEach((on, end) => {
       if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at], [u0, v0] = p[p.length - 1 - at], far = ([u, v]) => Math.abs(u - x) + Math.abs(v - y) + (Math.abs(u - u0) + Math.abs(v - v0)) / 1000;     // of two holes that are equally near, the one towards the other end
-      for (const b of boards) { const [c, q] = local(b, x, y); if (c < 0 || c >= b.n || ![0, 1, 18, 19].includes(q)) continue; const to = holes(b, `${b.id}:r${q}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => far(s) - far(t))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); } return; }
+      const b = boards.find(b => { const [c, q] = local(b, x, y); return c >= 0 && c < b.n && (many ? q >= 0 && q <= 19 : [0, 1, 18, 19].includes(q)); }) || home; if (!b) return;
+      const to = holes(b, `${b.id}:${many ? on : 'r' + local(b, x, y)[1]}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => far(s) - far(t))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); }
     });
     return !moved ? it : { ...it, p: it.t === 'wire' && !rough ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
   });
@@ -220,6 +242,11 @@ function block(items, ids) {
   for (const it of items) if (ids.has(it.id) && it.t !== 'board' && !posts(it)) for (const [x, y] of legs(it)) { const k = hole(boards, x, y); if (k) all.add(byId(boards, k).id); }
   const mine = along(items, all).all, list = items.filter(i => mine.has(i.id)), kept = boardsOf(list), post = terminals(list);
   return list.filter(i => i.t !== 'wire' || legs(i).every(([x, y]) => hole(kept, x, y) || post.has(key(x, y))));
+}
+// What becomes a block without its breadboard: these parts and wires. The boards under them are kept only to know which leg was in which kind of hole
+function circuit(items, ids) {
+  const boards = boardsOf(items), list = items.filter(i => ids.has(i.id)), under = new Set(list.flatMap(i => i.t === 'board' ? [] : legs(i)).map(([x, y]) => hole(boards, x, y)).filter(Boolean).map(k => byId(boards, k).id));
+  return [...boards.filter(b => under.has(b.id)), ...list];
 }
 // A copy of a block below everything else, where it always fits
 function below(items, list) {
@@ -253,6 +280,6 @@ function check(list) {
   }
   return out;
 }
-return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, withWiring, copy, onRail, seat, beside, block, below, unpack, check, limit, LIMIT, boardsOf, last };
+return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;
