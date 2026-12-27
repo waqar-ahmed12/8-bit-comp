@@ -22,7 +22,7 @@ function benchPart(root) {
   const svg = s('svg', { class: 'benchsvg', tabindex: 0, role: 'application', 'aria-label': 'The bench. The arrow keys move what is selected, or the view if nothing is selected.' });
   const gBoards = layer('boards'), gCases = layer('cases'), gWires = layer('wires'), gParts = layer('parts'), gDrag = layer('drag'), gOver = layer('over', quiet), gGhost = layer('ghosts', quiet);
   svg.append(s('defs', {}, Object.keys(S.LED).map(c => s('radialGradient', { id: 'glow-' + c }, [[0, 0.95], [0.4, 0.55], [1, 0]].map(([at, o]) => s('stop', { offset: at, style: `stop-color: var(--led-${c}); stop-opacity: ${o}` }))))), gBoards, gCases, gWires, gParts, gDrag, gOver, gGhost);
-  const empty = h('div', { class: 'b-empty' }, h('p', { text: 'An empty bench. Take a breadboard and a supply from the drawer, or start a guided build.' }));
+  const empty = h('div', { class: 'b-empty' });
   const pinout = h('div', { class: 'b-pinout', hidden: true, 'aria-hidden': true });
   const probeWord = h('span', { class: 'b-probeword' }), probeVolts = h('span'), probeCount = h('span'), meterName = h('b'), meterValue = h('span', { class: 'b-meterval' }), meterNote = h('span', { class: 'b-meternote' });
   const probeBox = h('div', { class: 'b-probebox', hidden: true }, h('b', { text: 'Probe' }), probeWord, probeVolts, probeCount, button('Away', () => { b.watch = null; overlay(); readings(); }, { title: 'Take the probe away' }));
@@ -106,9 +106,16 @@ function benchPart(root) {
   // The point of the grid that a click means: the nearest hole, terminal or grid point
   const snap = ([x, y]) => [Math.round(x), Math.round(y)];
   const nameOf = it => it.id + (it.ohm ? ': ' + H.ohms(it.ohm) : it.uf ? `: ${it.uf} µF` : '');       // what stands beside a part
+  // A wire drawn by hand. Straight along the table goes straight, also over another wire, but not over a terminal. All others look for a clear way.
+  function way(from, to, self) {
+    const table = q => { const k = b.at(...q); return !k || k.startsWith('joint:'); }, [[x, y], [u, v]] = [from, to];
+    const over = () => [...L.terminals(items).keys()].some(k => { const [p, q] = k.split(',').map(Number); return (p - x) * (p - u) <= 0 && (q - y) * (q - v) <= 0 && k !== from + '' && k !== to + ''; });
+    return (x === u) !== (y === v) && (table(from) || table(to)) && !over() ? [from, to] : L.route(items, from, to, self);
+  }
   function placeName(x, y) {
     const k = b.at(x, y); if (!k) return `the table at ${x}, ${y}`;
     const [id, rest] = [k.slice(0, k.lastIndexOf(':')), k.slice(k.lastIndexOf(':') + 1)], bd = itemOf(id);
+    if (id === 'joint') return 'a joint of wires on the table';
     if (!bd || bd.t !== 'board') return `terminal ${rest.replace('-', '−')} of ${id}`;
     const [c, q] = S.local(bd, x, y); return `${ROWNAME[q]}${q >= 4 && q <= 15 ? '' : ' rail, hole '}${c + 1} on ${id}`;
   }
@@ -209,7 +216,7 @@ function benchPart(root) {
     const now = new Set(list);
     for (const [id, d] of draw) if (!now.has(d.it)) { d.g.remove(); draw.delete(id); }
     for (const it of list) { let d = draw.get(it.id); if (!d) { draw.set(it.id, d = { ...make(it), it }); layerOf(it).append(d.g); } cls(d.g, 'sel', sel.has(it.id)); cls(d.g, 'flag', marks.has(it.id)); }
-    empty.hidden = list.length > 0;
+    empty.hidden = list.length > 0; if (!list.length) welcome();
     live(true);
   }
 
@@ -377,7 +384,7 @@ function benchPart(root) {
     if (d.what === 'move') return slide(d, Math.round(at[0] - d.at[0]), Math.round(at[1] - d.at[1]));
     const it = itemOf(d.id); let p;
     if (d.what === 'bend') { const v = round2(it.p[d.seg][1] === it.p[d.seg + 1][1] ? at[1] : at[0]); if (v === d.last) return; d.last = v; p = L.bend(it.p, d.seg, v); }
-    else { if (to + '' === d.last) return; d.last = to + ''; const hole = L.free(items, ...to, new Set([it.id])) || to, a = d.end ? it.p[0] : hole, z = d.end ? hole : L.last(it); p = it.t === 'wire' ? L.route(items, a, z, it.id) : [a, z]; }
+    else { if (to + '' === d.last) return; d.last = to + ''; const hole = L.free(items, ...to, new Set([it.id])) || to, a = d.end ? it.p[0] : hole, z = d.end ? hole : L.last(it); p = it.t === 'wire' ? way(a, z, it.id) : [a, z]; }
     d.next = items.map(i => i === it ? { ...i, p } : i); render(d.next);
   });
   // The round handles that stretch a part with two legs: past each end, so the part itself stays free for moving it
@@ -457,7 +464,7 @@ function benchPart(root) {
   }
   // A shape is drawn corner by corner. The first corner again closes it, or the last one twice.
   function corner(at, touch) {
-    const near = q => q && Math.hypot(q[0] - at[0], q[1] - at[1]) < Math.max(0.5, (touch ? 20 : 10) / view.z);
+    const near = q => q && Math.hypot(q[0] - at[0], q[1] - at[1]) < Math.max(0.6, (touch ? 20 : 10) / view.z);      // the whole ring that is drawn there
     if (corners.length > 2 && (near(corners[0]) || near(corners.at(-1)))) return take(corners);
     if (near(corners.at(-1))) return;
     if (!corners.length) select([]); corners.push(at); aim = null; overlay();
@@ -530,7 +537,7 @@ function benchPart(root) {
   let ghosted = '', aim = null;                                                 // what is shown already, and where the pointer was last
   function ghost(at) {
     const g = snap(at), same = k => ghosted === k || !(ghosted = k); aim = at;
-    if (mode === 'wire' && first) { if (same('w' + g)) return; const z = plug(g) || g, p = L.route(items, first, z); return gGhost.replaceChildren(s('polyline', { points: p.map(q => q.join(',')).join(' '), class: 'b-wire ghost', style: `--w: var(--wire-${wireColor(first, z)})` })); }
+    if (mode === 'wire' && first) { if (same('w' + g)) return; const z = plug(g) || g, p = way(first, z); return gGhost.replaceChildren(s('polyline', { points: p.map(q => q.join(',')).join(' '), class: 'b-wire ghost', style: `--w: var(--wire-${wireColor(first, z)})` })); }
     if (corners.length) return overlay();
     if (mode === 'paste') {
       if (same('p' + g)) return; const { put, why, dx, dy } = landing(at, true);
@@ -562,7 +569,7 @@ function benchPart(root) {
     const q = plug(g); if (!q) return say2(FULL);
     if (!first) { first = q; overlay(); return say2(`From ${placeName(...q)}. Now click where it goes.`); }
     if (q + '' === first + '') { first = null; gGhost.replaceChildren(); overlay(); return say2('Stopped.'); }
-    const w = { id: L.namer(items)('wire'), t: 'wire', color: wireColor(first, q), p: L.route(items, first, q) }, why = L.fits(items, [w]); first = null; gGhost.replaceChildren(); ghosted = '';
+    const w = { id: L.namer(items)('wire'), t: 'wire', color: wireColor(first, q), p: way(first, q) }, why = L.fits(items, [w]); first = null; gGhost.replaceChildren(); ghosted = '';
     if (why) { overlay(); return say2(plain(why)); }
     commit([...items, w]); say2(`${w.id}: from ${placeName(...w.p[0])} to ${placeName(...q)}.`);
   }
@@ -714,6 +721,7 @@ function benchPart(root) {
     const fill = () => {
       const q = find.value.trim().toLowerCase(), groups = DRAWER.map(([name, all]) => [name, all.filter(([text, t]) => !q || (text + ' ' + t).toLowerCase().includes(q))]).filter(g => g[1].length);
       list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, () => setMode('place', { name: text, t, more })))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
+      if (q) list.after(mine); else list.before(mine);                          // what you search for stands right below the search box
     };
     find.addEventListener('input', fill); fill();
     panes.drawer.replaceChildren(h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), find, mine, list); minePane();
@@ -725,13 +733,14 @@ function benchPart(root) {
   const loadJSON = (k, d) => { try { return JSON.parse(recall(k)) ?? d; } catch { return d; } };
   const projects = () => { const l = loadJSON('bench.projects', []); return Array.isArray(l) ? l.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string') : []; };
   let saveTimer = 0, kept = true;
+  const fleeting = location.protocol === 'claude-preview-page:';                  // the file preview of the Claude app keeps things only until it is closed
   function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 600); }
   function saveNow() {
     clearTimeout(saveTimer); if (!project) return;
     const list = projects(), at = list.findIndex(p => p.id === project.id), row = { ...project, when: Date.now(), parts: items.length }; if (at < 0) list.unshift(row); else list[at] = row;
     const ok = [['bench.p.' + project.id, JSON.stringify({ items, dead: [...b.parts.values()].filter(p => p.dead).map(p => p.id) })], ['bench.projects', JSON.stringify(list)], ['bench.last', project.id]].map(([k, v]) => keepIt(k, v)).every(Boolean);
     if (ok !== kept) { kept = ok; if (!ok) say2('This browser does not keep your benches. Export this one as a file (under Projects), or it is gone when you close the page.'); if (!panes.files.hidden) filesPane(); }
-    say(projName, project.name + (ok ? '' : ' (not saved)')); cls(projName, 'b-bad', !ok);
+    say(projName, project.name + (!ok ? ' (not saved)' : fleeting ? ' (lost when this preview closes)' : '')); cls(projName, 'b-bad', !ok || fleeting);
   }
   // A project that cannot be read stays as it is: it is never replaced by an empty one
   function open(id) {
@@ -752,7 +761,7 @@ function benchPart(root) {
     const twins = projects().filter(p => p.name === name || p.name.startsWith(name + ' (')), same = twins.find(p => bare(loadJSON('bench.p.' + p.id, {}).items) === want);
     if (!same || !(same.id === project?.id || open(same.id))) newProject(twins.length ? `${name} (${twins.length + 1})` : name, list, shop);
   }
-  const fileText = () => JSON.stringify({ format: 'open-bench', version: 1, name: project.name, items }, null, 1);
+  const fileText = () => JSON.stringify({ format: 'open-bench', version: 1, name: project.name, items, ...(blocks().length && { blocks: blocks() }) }, null, 1);        // your blocks travel along
   // On claude.ai a page may not start a download itself: it hands the file to the app around it, which asks the viewer
   let saver = null; window.claude?.use?.('downloads')?.then(d => { saver = d; }, () => {});
   async function exportFile() {
@@ -762,18 +771,50 @@ function benchPart(root) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say2(`${filename} goes to your downloads. If nothing arrives there, use "Copy as text".`);
   }
   async function copyText() {
-    try { await navigator.clipboard.writeText(fileText()); say2('Copied. Paste it into a text file whose name ends in .json to keep it.'); }
+    try { await navigator.clipboard.writeText(fileText()); say2('Copied, with your saved blocks. In the other browser, choose Projects, then "Paste a copied bench".'); }
     catch { const t = h('textarea', { rows: 6, readonly: true, 'aria-label': 'This bench as text' }); t.value = fileText(); panes.files.append(t); t.select(); say2('This browser did not allow copying. The text is at the end of the panel: copy it by hand.'); }
   }
   async function readFile(input) {
     const f = input.files[0]; if (!f) return;
-    try { if (f.size > 20e6) throw Error('It is too large.'); const data = JSON.parse(await f.text()), list = L.check(Array.isArray(data) ? data : data?.items); newProject(String(data.name || f.name.replace(/(\.bench)?\.json$/i, '')).slice(0, 80), list); say2(`Opened "${project.name}" from the file: ${list.length} ${list.length === 1 ? 'item' : 'items'}.`); }
+    try { if (f.size > 20e6) throw Error('It is too large.'); takeText(await f.text(), f.name.replace(/(\.bench)?\.json$/i, '')); }
     catch (err) { say2('This file cannot be opened. ' + (err instanceof SyntaxError ? 'It is not a bench file.' : err.message)); }
     input.value = '';
   }
+  // A bench as text, from a file or from "Copy as text", becomes a new project
+  function takeText(text, name) {
+    const data = JSON.parse(text), list = L.check(Array.isArray(data) ? data : data?.items), fresh = gather(data?.blocks); newProject(String(data.name || name).slice(0, 80), list);
+    say2(`Opened "${project.name}": ${list.length} ${list.length === 1 ? 'item' : 'items'}.` + (fresh ? ` ${fresh} ${fresh === 1 ? 'block' : 'blocks'} came along, under My blocks in the drawer.` : ''));
+  }
+  // Blocks that came with a bench join your own. One that you have already is left out, another one of the same name gets a number. Returns how many are new
+  function gather(list) {
+    const all = blocks(), had = all.length;
+    for (const b of Array.isArray(list) ? list.slice(0, 200) : []) {
+      let items; try { items = L.check(b.items); } catch { continue; } if (typeof b.name !== 'string' || !b.name.trim()) continue;
+      const want = b.name.trim().slice(0, 60), same = JSON.stringify(items); let name = want, twin = false;
+      for (const o of all) try { twin ||= !!o.bare === !!b.bare && JSON.stringify(L.check(o.items)) === same && o.name.replace(/ \(\d+\)$/, '') === want.replace(/ \(\d+\)$/, ''); } catch { /* a damaged one is no twin */ }
+      if (twin) continue;
+      for (let k = 2; all.some(o => o.name === name); k++) name = `${want} (${k})`;
+      all.push({ name, items, ...(b.bare === true && { bare: true }) });
+    }
+    if (all.length > had) { keepIt('bench.blocks', JSON.stringify(all)); minePane(); }
+    return all.length - had;
+  }
+  // The two ways to bring a bench from somewhere else
+  function bring() {
+    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => readFile(e.target) });
+    const area = h('textarea', { rows: 3, hidden: true, spellcheck: 'false', 'aria-label': 'A bench as text', placeholder: 'Press Ctrl+V here', oninput: () => { if (!area.value.trim()) return; try { takeText(area.value, 'Pasted bench'); } catch (err) { say2('This text is not a complete bench. ' + (err instanceof SyntaxError ? 'Use "Copy as text" under Projects, and paste all of it.' : err.message)); } } });
+    return [h('div', { class: 'bar' }, button('Open a file', () => file.click()), button('Paste a copied bench', () => { area.hidden = false; area.focus(); }), file), area];
+  }
+  // On an empty bench: go on where you stopped
+  function welcome() {
+    const old = projects().filter(p => p.id !== project?.id && p.parts > 0).sort((p, q) => (q.when || 0) - (p.when || 0)).slice(0, 3);
+    empty.replaceChildren(...old.length ? [h('p', { text: 'Go on where you stopped:' }), h('div', { class: 'bar' }, old.map((p, k) => button(`${p.name} (${p.parts} ${p.parts === 1 ? 'item' : 'items'})`, () => open(p.id), k ? {} : { class: 'main' })))] : [],
+      h('p', { text: 'An empty bench. Take a breadboard and a supply from the drawer, or start a guided build.' }),
+      h('p', { class: 'b-elsewhere', text: 'Built something in another browser or window? Open it there, choose Projects, then "Copy as text", and bring it here:' }), ...bring());
+  }
   function filesPane() {
     const list = projects(), name = h('input', { type: 'text', value: project.name, maxlength: 80, 'aria-label': 'Name of this project', onchange: e => { project.name = e.target.value.trim() || 'Bench'; saveNow(); filesPane(); } });
-    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => readFile(e.target) }); let sure = null;
+    let sure = null;
     const remove = p => {
       keepIt('bench.projects', JSON.stringify(projects().filter(q => q.id !== p.id))); memory.delete('bench.p.' + p.id); try { localStorage.removeItem('bench8.bench.p.' + p.id); } catch { /* nothing is kept there anyway */ }
       if (p.id === project.id) { project = null; clearTimeout(saveTimer); if (!projects().some(q => open(q.id))) newProject('My bench'); }
@@ -781,8 +822,8 @@ function benchPart(root) {
     };
     const rows = list.map(p => h('li', { class: p.id === project.id ? 'now' : '' }, h('span', {}, p.name, h('small', { text: `${p.parts} ${p.parts === 1 ? 'item' : 'items'}` })), p.id === project.id ? h('em', { text: 'open now' }) : button('Open', () => open(p.id)),
       button('Delete', e => { if (sure === p.id) return remove(p); sure = p.id; e.target.textContent = 'Really delete?'; })));
-    panes.files.replaceChildren(field('This project', name), h('div', { class: 'bar' }, button('New empty bench', () => newProject('Bench ' + (list.length + 1))), button('Save a copy', () => newProject(project.name.slice(0, 73) + ' (copy)', items)), button('Export as a file', () => exportFile()), button('Copy as text', () => copyText()), button('Open a file', () => file.click()), file),
-      h('p', { class: kept ? 'hint' : 'b-bad', text: kept ? 'Every change is saved in this browser by itself. Export a file to keep a bench elsewhere, or to give it to someone.' : 'This browser does not keep anything for this page. Export a file, or your benches are gone when you close it.' }), h('ul', { class: 'b-projects plain' }, rows));
+    panes.files.replaceChildren(field('This project', name), h('div', { class: 'bar' }, button('New empty bench', () => newProject('Bench ' + (list.length + 1))), button('Save a copy', () => newProject(project.name.slice(0, 73) + ' (copy)', items)), button('Export as a file', () => exportFile()), button('Copy as text', () => copyText())), ...bring(),
+      h('p', { class: kept && !fleeting ? 'hint' : 'b-bad', text: kept && fleeting ? 'This preview forgets your benches when it is closed. Copy this one as text, or open the page in your normal browser.' : kept ? 'Every change is saved by itself, but only in this browser, and so are your blocks. To go on in another one, use "Copy as text" here and "Paste a copied bench" there.' : 'This browser does not keep anything for this page. Export a file, or your benches are gone when you close it.' }), h('ul', { class: 'b-projects plain' }, rows));
   }
 
   /* ---------- Guided builds ---------- */

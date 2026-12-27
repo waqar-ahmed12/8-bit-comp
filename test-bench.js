@@ -31,6 +31,27 @@ test('Board: 830 holes, rows of five, a gap, four rails', (ok, eq) => {
   for (const r of [1, 2, 3]) { const t = { ...b, x: 100, y: 50, r }; for (const k in by) for (const [x, y] of holes(t, k)) eq(strip(t, x, y), k, 'turned board'); }
 });
 
+test('The page: no function of the bench has the name of another one', (ok, eq) => {
+  const names = [...fs.readFileSync(__dirname + '/src/bench-ui.js', 'utf8').matchAll(/^  (?:async )?function (\w+)|^  const (\w+) =/gm)].map(m => m[1] || m[2]);      // the second of two takes the place of the first, without a word
+  ok(names.length > 100, 'found them'); eq(names.filter((n, k) => names.indexOf(n) !== k), []);
+});
+
+test('Wires that meet on the table are joined', (ok, eq, near) => {
+  // the owner's circuit: the black wire is two pieces that meet beside the supply
+  const items = to => [...parse('supply V1 5\nwire V1+ T+3 red\nled D1 green T+9 a9\nresistor R1 330 c9 T-4'), { id: 'W2', t: 'wire', color: 'black', p: [[-6, 3], [-4.5, 3], [-4.5, 1], [-5, 1]] }, { id: 'W3', t: 'wire', color: 'black', p: [to, [2, 1]] }];
+  const mA = to => { const b = new Bench({ seed: 1 }); b.load(items(to)); b.run(1e8); return [b.parts.get('V1').amps * 1000, H.why(b).map(f => f.cause).join(' ')]; };
+  near(mA([-5, 1])[0], 8, 10, 'mA through the joint'); eq(mA([-5, 1])[1], '', 'nothing to complain about');
+  near(mA([-5, 0])[0], 0, 0.001, 'one step apart: no contact'); ok(mA([-5, 0])[1].includes('not plugged in'), 'and it says so');
+});
+
+test('A capacitor with a loose leg does not stop the rest of the bench', (ok, eq, near) => {
+  const lamp = POWER + 'led D5 blue a21 T-21\nwire b21 b24 blue\nresistor R7 3300 T+24 a24\n';
+  for (const uf of [0.1, 10, 470, 1e5]) for (const more of ['', '\nresistor R9 1000 j44 j48']) for (const tiny of [1e-2, 1e-4, 1e-6]) {      // tiny: nanoseconds between two events
+    const items = parse(lamp + `cap C9 ${uf} g40 g44` + more), b = new Bench({ seed: 3 }), sound = when => { const v = b.parts.get('V1'), name = `${uf} uF${more && ' and a resistor'}, ${tiny} ns, ${when}`; ok(isFinite(b.t) && [...b.V].every(isFinite), name + ': not a number'); near(b.V[v.n[0]] - b.V[v.n[1]], 4.9, 5, name + ': volts'); near(v.amps * 1000, 0.5, 0.8, name + ': mA'); near(b.parts.get('D5').e.i * 1000, 0.5, 0.8, name + ': mA in the LED'); };
+    b.load(items); b.run(1.6e7); sound('at first'); for (let k = 0; k < 3; k++) { b.run(tiny); b.load(items); sound('changed'); b.run(1.6e7); sound('later'); }
+  }
+});
+
 /* ---------- Finding the voltages ---------- */
 test('Voltages: 300 random resistor networks against a plain solver', (ok, eq, near) => {
   const rnd = random(5);

@@ -256,7 +256,9 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .benchsvg[data-mode="wire"], .benchsvg[data-mode="place"], .benchsvg[data-mode="probe"], .benchsvg[data-mode="meter"], .benchsvg[data-mode="box"], .benchsvg[data-mode="paste"] { cursor: crosshair; }
 .b-empty { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; pointer-events: none; color: light-dark(#3d3428, #d5cbb8); }
 .b-message { min-height: 1.5em; color: var(--soft); font-size: 15px; }
-.benchsvg[data-mode='place'] ~ .b-empty { display: none; }
+.b-empty .bar { justify-content: center; } .b-empty button, .b-empty textarea { pointer-events: auto; }
+.b-empty p { margin: 6px 0; } .b-elsewhere { font-size: 0.9em; max-width: 60ch; justify-self: center; } .b-empty textarea { width: min(100%, 420px); justify-self: center; margin-top: 8px; }
+.benchsvg[data-mode='place'] ~ .b-empty { display: none; } @media (max-width: 760px) { .b-empty:not([hidden]) ~ .b-zoom { display: none; } }
 .b-slow { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 230px); padding: 3px 8px; border-radius: 6px; background: color-mix(in srgb, var(--board) 88%, transparent); color: var(--hi); font-size: 14px; line-height: 1.35; pointer-events: none; } .b-slow:empty { display: none; }
 .b-time { position: absolute; right: 8px; top: 8px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--board) 88%, transparent); pointer-events: none; font: 14px/1.5 var(--mono); font-variant-numeric: tabular-nums; }
 .b-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; } .b-zoom button { min-width: 40px; padding-inline: 10px; }

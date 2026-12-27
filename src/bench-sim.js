@@ -154,7 +154,7 @@ class Solver {
     const entry = (i, j) => { if (rank[i] > rank[j]) [i, j] = [j, i]; return start[i] + row[i].indexOf(j); };
     this.at = Int32Array.from(els, (_, k) => a[k] >= 0 && b[k] >= 0 ? entry(a[k], b[k]) : -1);
     this.fill = row.map(r => { const f = []; for (let p = 0; p < r.length; p++) for (let q = p + 1; q < r.length; q++) f.push(entry(r[p], r[q])); return Int32Array.from(f); });
-    this.D = new Float64Array(n); this.X = new Float64Array(m); this.F = new Float64Array(n);
+    this.D = new Float64Array(n); this.X = new Float64Array(m); this.F = new Float64Array(n); this.least = new Float64Array(n);
   }
   load(V) {                                         // F: current left over at each node. D and X: how it changes with the voltages
     const { n, nodes, els, a, b, at, leak, D, X, F } = this;
@@ -167,10 +167,11 @@ class Solver {
       if (at[k] >= 0) X[at[k]] -= g;
     }
   }
+  // A loose capacitor leaves next to nothing on the diagonal, and rounding can turn that into 0. A division by it would spoil the whole bench, so a trace always stays.
   factor() {
-    const { order, row, start, fill, D, X } = this;
+    const { order, row, start, fill, D, X, least } = this; for (let i = 0; i < D.length; i++) least[i] = D[i] * 1e-15;
     for (const i of order) {
-      const r = row[i], s = start[i], m = r.length, f = fill[i], d = D[i];
+      const r = row[i], s = start[i], m = r.length, f = fill[i], d = D[i] = Math.max(D[i], least[i]);
       for (let p = 0, z = 0; p < m; p++) {
         const x = X[s + p], l = x / d;
         if (l === 0) { z += m - p - 1; continue; }
@@ -283,6 +284,9 @@ class Bench {
       if (!c || c.from !== m || c.set !== it.set) this.copies.set(into, c = { from: m, set: it.set, items: m.items.map(i => ({ ...i, ...it.set?.[i.id], id: into + i.id })) });
       row.inside = this.unpack(c.items, into, flat);
     }
+    // Ends of wires that meet on the table are twisted together: such a point connects like a terminal
+    const seen = new Set();
+    for (const it of items) if (it.t === 'wire') for (const [x, y] of legs(it)) { const q = x + ',' + y; if (seen.has(q) && !this.at(x, y, place)) place.posts.set(q, 'joint:' + q); seen.add(q); }
     this.places.set(pre, place);
     return place;
   }
@@ -466,7 +470,7 @@ class Bench {
   /* Capacitors: such a group goes on changing after an output has switched. It is followed in steps of about 80 millivolts, or 10 where a timer waits for an exact voltage. */
   // Bring the group to this moment, with its outputs as they have been so far
   flow(g) {
-    const ns = this.t - g.at, { V } = this; if (ns <= 0) return 0;
+    const ns = this.t - g.at, { V } = this; if (ns < 0.5) return 0;                // too short to work out: it counts with the next step
     g.at = this.t; if (!g.caps.length) return 0;
     let most = 0; for (const e of g.caps) e.h = ns * 1e-9;
     (g.solver ||= new Solver(g.nodes, g.els, this.leak)).run(V);
@@ -529,7 +533,7 @@ class Bench {
       this.tick();
       if (n % 128 === 0 && now() > stop) break;
     }
-    for (const g of this.groups) if (g.caps.length && !g.rest && g.at < this.t) this.move(g);       // capacitors up to this moment
+    for (const g of this.groups) if (g.caps.length && !g.rest && this.t - g.at >= 0.5) this.move(g);       // capacitors up to this moment
     this.harvest();
     return this.t - from;
   }
