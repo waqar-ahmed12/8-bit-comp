@@ -4893,7 +4893,7 @@ function benchPart(root) {
   const boxWhat = h('select', { 'aria-label': 'The box takes', hidden: true }, h('option', { value: '', text: 'circuit' }), h('option', { value: 'whole', text: 'breadboard' }));
   const undoB = button('Undo', () => undo(), { title: 'Ctrl+Z' }), redoB = button('Redo', () => redo(), { title: 'Ctrl+Y' });
   const toolBar = h('div', { class: 'b-tools' },
-    h('div', { class: 'bar' }, tool('select', 'Select', 'Select, move and flip (V)'), tool('box', 'Box', 'Drag a box, or click corner after corner around an uneven shape (B, or Shift and drag)'), tool('wire', 'Wire', 'Click one hole, then the next (W)'), tool('probe', 'Probe', 'Touch a point to read it (P)'), tool('meter', 'Meter', 'Red lead, then black lead (M)')),
+    h('div', { class: 'bar' }, tool('select', 'Select', 'Select, move and flip (V). Shift or Ctrl and click takes several'), tool('box', 'Box', 'Drag a box, or click corner after corner around an uneven shape (B, or Shift and drag)'), tool('wire', 'Wire', 'Click one hole, then the next (W)'), tool('probe', 'Probe', 'Touch a point to read it (P)'), tool('meter', 'Meter', 'Red lead, then black lead (M)')),
     h('div', { class: 'bar b-edit' }, undoB, redoB, button('Delete', () => removeSel(), { title: 'Delete' }), button('Turn', () => turnSel(), { title: 'R' }), button('Copy', () => copySel(), { title: 'Ctrl+C. Ctrl+D puts a copy right beside it' }), button('Cut', () => cutSel(), { title: 'Ctrl+X' }), button('Paste', () => paste(), { title: 'Ctrl+V' })), h('div', { class: 'b-slot' }, boxWhat, colorPick, meterMode));
   const runB = button('Run', () => setRun(!running), { class: 'main', title: 'Space, while the bench has the focus' }), stepB = button('Step', () => stepOnce(), { title: 'Go to the next change of an output or a contact (.)' });
   const speedPick = h('select', { 'aria-label': 'Speed of bench time', onchange: e => { speed = +e.target.value; pace = 1; } }, SPEEDS.map(([t, v]) => h('option', { value: v, text: t, selected: v === speed })));
@@ -5024,6 +5024,10 @@ function benchPart(root) {
   function drawWire(it) {
     const pts = it.p.map(q => q.join(',')).join(' '), g = shell(it, 'wire'), line = s('polyline', { points: pts, class: 'b-wire', style: `--w: var(--wire-${WIRE.includes(it.color) ? it.color : 'blue'})` });
     g.append(s('polyline', { points: pts, class: 'b-wirehit' }), line, ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
+    if (it.text) {                                                    // its name, in the middle of the longest straight piece
+      const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
+      g.append(text((it.p[k][0] + it.p[k + 1][0]) / 2, (it.p[k][1] + it.p[k + 1][1]) / 2 + 0.22, 'b-name', it.text, { 'text-anchor': 'middle' }));
+    }
     return { g, line, at: it.p[0] };
   }
   const knob = (x, y, turn, r) => { const a = (-135 + 270 * turn) * Math.PI / 180; return [s('circle', { cx: x, cy: y, r, class: 'b-knob' }), s('line', { x1: x, y1: y, x2: x + 0.85 * r * Math.sin(a), y2: y - 0.85 * r * Math.cos(a), class: 'b-knobline' })]; };
@@ -5220,7 +5224,7 @@ function benchPart(root) {
       const [p, q] = [...touches.values()]; drag = { pinch: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, z: view.z, mid: grid({ clientX: (p[0] + q[0]) / 2, clientY: (p[1] + q[1]) / 2 }) }; return;
     }
     const act = e.target.getAttribute?.('data-act'), id = e.target.closest?.('[data-id]')?.getAttribute('data-id');
-    drag = { at: grid(e), x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, id, act, shift: e.shiftKey, alt: e.altKey, side: e.button > 0, touch: e.pointerType === 'touch' };
+    drag = { at: grid(e), x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, id, act, shift: e.shiftKey || e.ctrlKey || e.metaKey, alt: e.altKey, side: e.button > 0, touch: e.pointerType === 'touch' };
     if (mode === 'select' && !drag.side && (act === 'press' || act === 'key')) press(act === 'key' ? e.target.getAttribute('data-key') : id);
   });
   svg.addEventListener('pointermove', e => {
@@ -5484,7 +5488,7 @@ function benchPart(root) {
     button: 'Put it across the gap. Pressing joins the left legs to the right legs. For a chip input: wire one side to the input and the other to −, and add a 10 kΩ resistor from the input to +. The input is then high, and low while you press. Press and hold it on the bench, or tick Keep pressed in the Part tab.',
     switch: 'Put its three legs in three different columns. The middle leg is joined to the left or the right leg. For a logic input: middle to the input, one side to +, the other to −. Click it to flip.',
     pot: 'Put its three legs in three different columns. Wire the two outer legs to + and −. The middle leg then gives any voltage in between. Turn the knob in the Part tab.',
-    wire: 'Choose the Wire tool, click one hole, then the next. It joins them.',
+    wire: 'Choose the Wire tool, click one hole, then the next. It joins them. Type a name in the Part tab to label it.',
     label: 'Only a note on the bench. It does nothing in the circuit.',
     CLOCK: 'It switches between high and low by itself. Wire its supply, then its output to the input that needs a beat. Set the speed in the Part tab.',
     NE555: 'A timer. Put it across the gap, pin 1 next to the notch. Pin 1 GND to −, pins 8 VCC and 4 RESET to +. For ready circuits open Guided builds and pick a 555 one.',
@@ -5509,7 +5513,7 @@ function benchPart(root) {
       if (it.t === 'cap') props.append(num(it, 'uf', 'Microfarads', it.uf));
       if (it.t === 'pot') props.append(slider('Knob', it.turn ?? 0.5, turn => adjust(id, { turn })));
       if (it.t === 'led') props.append(pickColour(it, Object.keys(S.LED), it.color || 'red'));
-      if (it.t === 'wire') props.append(pickColour(it, WIRE, it.color));
+      if (it.t === 'wire') props.append(pickColour(it, WIRE, it.color), field('Name', h('input', { type: 'text', value: it.text || '', maxlength: 40, placeholder: 'For example clock', onchange: e => change(id, { text: e.target.value.trim() }) })));
       if (it.t === 'supply') props.append(num(it, 'volts', 'Volts', it.volts ?? 5), button(it.on === false ? 'Switch on' : 'Switch off', () => power(id)));
       if (it.t === 'CLOCK') props.append(num(it, 'hz', 'Swings per second', it.hz || 1));
       if (it.t === 'label') props.append(field('Text', h('input', { type: 'text', value: it.text || '', maxlength: 200, onchange: e => change(id, { text: e.target.value }) })));
