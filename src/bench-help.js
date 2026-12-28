@@ -502,6 +502,34 @@ const GUIDES = [
       return { ok: false, text: said };
     } },
 ];
-return { parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
+/* ---------- One small wired example for each kind of part, shown when the pointer rests on it in the drawer ---------- */
+function wired(t) {
+  const on = (...l) => ['board B1 0 0 20', 'supply V1 5', ...l].join('\n');
+  const rails = ['wire V1+ T+3 red', 'wire V1- T-3 black'], both = [...rails, 'wire T+18 B+18 red', 'wire T-17 B-17 black'];
+  const out = (col, ohm = 330) => [`resistor R1 ${ohm} h${col} h14`, 'led D1 red g14 g16', 'wire j16 B-16 black'];
+  const sw = (n, c) => [`switch S${n} b${c} off`, `wire a${c} T-${c} black`, `wire a${c + 2} T+${c + 2} red`];
+  const chip = (...l) => on(...both, `${t} U1 f2`, 'wire a2 T+2 red', 'wire j8 B-8 black', ...l);
+  if (MODULES[t]) return ['board B1 0 0 20', 'supply V1 5', `${t} X1 3 1`, 'wire V1+ X1+ red', 'wire V1- X1- black'].join('\n');
+  if (['74LS00', '74LS08', '74LS32', '74LS86'].includes(t)) return chip(...sw(1, 10), ...sw(2, 15), 'wire e11 g2 blue', 'wire e16 g3 green', ...out(4));
+  if (t === '74LS02') return chip(...sw(1, 10), ...sw(2, 15), 'wire e11 g3 blue', 'wire e16 g4 green', ...out(2));
+  if (t === '74LS04') return chip(...sw(1, 10), 'wire e11 g2 blue', ...out(3));
+  if (t === 'LM339') return on(...both, 'LM339 U1 f2', 'wire j4 B+4 red', 'wire a4 T-4 black', 'pot RV1 10000 b10 0.3', 'wire a10 T-10 black', 'wire a12 T+12 red', 'pot RV2 10000 b15 0.7', 'wire a15 T-15 black', 'wire a17 T+17 red',
+    'wire e11 g6 blue', 'wire e16 g5 green', 'resistor R1 330 h3 h14', 'led D1 red g16 g14', 'wire j16 B+16 red');
+  if (t === 'NE555') return GUIDES.find(g => g.id === 'pulse').finished;
+  if (t === 'CLOCK') return on(...both, 'CLOCK K1 b3 1', 'wire a3 T+3 red', 'wire a5 T-5 black', 'wire e4 g4 blue', ...out(4));
+  return {
+    board: on(...both), supply: on(...both),
+    wire: on('wire a4 a12 blue', 'wire e12 f12 green'),
+    resistor: on(...rails, 'resistor R1 330 T+5 a5', 'led D1 red e5 e8', 'wire a8 T-8 black'),
+    led: on(...rails, 'resistor R1 330 T+5 a5', 'led D1 red e5 e8', 'wire a8 T-8 black'),
+    diode: on(...rails, 'diode D2 T+4 a4', 'resistor R1 330 c4 c9', 'led D1 red e9 e12', 'wire a12 T-12 black'),
+    cap: on(...rails, 'resistor R1 10000 T+5 a5', 'cap C1 10 c5 c8', 'wire a8 T-8 black'),
+    switch: on(...both, ...sw(1, 3), 'wire e4 g4 blue', ...out(4)),
+    pot: on(...both, 'pot RV1 10000 b3 0.9', 'wire a3 T-3 black', 'wire a5 T+5 red', 'wire e4 g4 blue', ...out(4)),
+    button: on(...both, 'button P1 f4', 'wire a4 T+4 red', ...out(6)),
+  }[t];
+}
+
+return { wired, parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
 })(BenchSim);
 if (typeof module !== 'undefined') module.exports = BenchHelp;

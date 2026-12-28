@@ -290,6 +290,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-field { display: grid; gap: 2px; font-family: var(--label); } .b-field input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--blue); }
 .b-props { display: grid; gap: 8px; } .b-check { display: flex; align-items: center; gap: 6px; min-height: 32px; font-family: var(--label); } .b-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
 .b-drawer { display: grid; gap: 8px; } .b-entries { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .b-entries button { text-align: left; font-size: 15px; } .b-picked { flex: 1 0 100%; }
+.b-peek { position: fixed; z-index: 10; width: min(380px, calc(100vw - 16px)); padding: 6px; border-radius: 8px; border: 1.5px solid var(--rule); background: light-dark(#d9cfbd, #2a2620); pointer-events: none; } .b-peek .benchsvg { height: auto; max-height: 45vh; }
 .b-explain:empty, .b-why:empty, .b-result:empty, .b-story:empty { display: none; }
 .b-explain, .b-why, .b-result { display: grid; gap: 6px; background: var(--well); border-radius: 8px; padding: 10px 12px; }
 .b-why .b-oldnote { display: none; } .b-why.old .b-oldnote { display: block; } .b-why.old > :not(.b-oldnote) { opacity: 0.6; }
@@ -4242,7 +4243,35 @@ const GUIDES = [
       return { ok: false, text: said };
     } },
 ];
-return { parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
+/* ---------- One small wired example for each kind of part, shown when the pointer rests on it in the drawer ---------- */
+function wired(t) {
+  const on = (...l) => ['board B1 0 0 20', 'supply V1 5', ...l].join('\n');
+  const rails = ['wire V1+ T+3 red', 'wire V1- T-3 black'], both = [...rails, 'wire T+18 B+18 red', 'wire T-17 B-17 black'];
+  const out = (col, ohm = 330) => [`resistor R1 ${ohm} h${col} h14`, 'led D1 red g14 g16', 'wire j16 B-16 black'];
+  const sw = (n, c) => [`switch S${n} b${c} off`, `wire a${c} T-${c} black`, `wire a${c + 2} T+${c + 2} red`];
+  const chip = (...l) => on(...both, `${t} U1 f2`, 'wire a2 T+2 red', 'wire j8 B-8 black', ...l);
+  if (MODULES[t]) return ['board B1 0 0 20', 'supply V1 5', `${t} X1 3 1`, 'wire V1+ X1+ red', 'wire V1- X1- black'].join('\n');
+  if (['74LS00', '74LS08', '74LS32', '74LS86'].includes(t)) return chip(...sw(1, 10), ...sw(2, 15), 'wire e11 g2 blue', 'wire e16 g3 green', ...out(4));
+  if (t === '74LS02') return chip(...sw(1, 10), ...sw(2, 15), 'wire e11 g3 blue', 'wire e16 g4 green', ...out(2));
+  if (t === '74LS04') return chip(...sw(1, 10), 'wire e11 g2 blue', ...out(3));
+  if (t === 'LM339') return on(...both, 'LM339 U1 f2', 'wire j4 B+4 red', 'wire a4 T-4 black', 'pot RV1 10000 b10 0.3', 'wire a10 T-10 black', 'wire a12 T+12 red', 'pot RV2 10000 b15 0.7', 'wire a15 T-15 black', 'wire a17 T+17 red',
+    'wire e11 g6 blue', 'wire e16 g5 green', 'resistor R1 330 h3 h14', 'led D1 red g16 g14', 'wire j16 B+16 red');
+  if (t === 'NE555') return GUIDES.find(g => g.id === 'pulse').finished;
+  if (t === 'CLOCK') return on(...both, 'CLOCK K1 b3 1', 'wire a3 T+3 red', 'wire a5 T-5 black', 'wire e4 g4 blue', ...out(4));
+  return {
+    board: on(...both), supply: on(...both),
+    wire: on('wire a4 a12 blue', 'wire e12 f12 green'),
+    resistor: on(...rails, 'resistor R1 330 T+5 a5', 'led D1 red e5 e8', 'wire a8 T-8 black'),
+    led: on(...rails, 'resistor R1 330 T+5 a5', 'led D1 red e5 e8', 'wire a8 T-8 black'),
+    diode: on(...rails, 'diode D2 T+4 a4', 'resistor R1 330 c4 c9', 'led D1 red e9 e12', 'wire a12 T-12 black'),
+    cap: on(...rails, 'resistor R1 10000 T+5 a5', 'cap C1 10 c5 c8', 'wire a8 T-8 black'),
+    switch: on(...both, ...sw(1, 3), 'wire e4 g4 blue', ...out(4)),
+    pot: on(...both, 'pot RV1 10000 b3 0.9', 'wire a3 T-3 black', 'wire a5 T+5 red', 'wire e4 g4 blue', ...out(4)),
+    button: on(...both, 'button P1 f4', 'wire a4 T+4 red', ...out(6)),
+  }[t];
+}
+
+return { wired, parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
 })(BenchSim);
 if (typeof module !== 'undefined') module.exports = BenchHelp;
 
@@ -5129,7 +5158,8 @@ function benchPart(root) {
   }
   function copySel() {
     if (!sel.size) return say2('Select something to copy.');
-    const ids = L.withWiring(items, sel); clip = { list: items.filter(i => ids.has(i.id)), rails: L.onRail(items, items.filter(i => ids.has(i.id))) };
+    const ids = sel.size === 1 && itemOf([...sel][0]).t !== 'board' ? sel : L.withWiring(items, sel); clip =      // one part alone is copied alone
+    { list: items.filter(i => ids.has(i.id)), rails: L.onRail(items, items.filter(i => ids.has(i.id))) };
     say2(`Copied ${clip.list.length === 1 ? clip.list[0].id : clip.list.length + ' parts and wires, with their wiring'}. Now press Paste, then click where it goes.`);
   }
   function cutSel() {
@@ -5560,11 +5590,22 @@ function benchPart(root) {
       h('ul', { class: 'b-projects plain' }, list.map((b, k) => h('li', {}, h('span', {}, b.name, h('small', { text: b.bare ? things(b.items.filter(i => i?.t !== 'board')) + ', no breadboard' : things(b.items) })), button('Put on the bench', () => useBlock(b), { 'aria-label': `Put ${b.name} on the bench` }),
         button('Delete', e => { if (sure !== k) { sure = k; e.target.textContent = 'Really delete?'; return; } keepIt('bench.blocks', JSON.stringify(blocks().filter((_, n) => n !== k))); minePane(); say2(`The block "${b.name}" is deleted. Copies on your benches stay.`); }, { 'aria-label': `Delete ${b.name}` })))));
   }
+  // A small picture of the part, wired, beside the drawer. It is drawn with the bench's own drawing.
+  const peek = h('div', { class: 'b-peek', hidden: true, 'aria-hidden': true }); root.append(peek);
+  function showPeek(t, by) {
+    const text = H.wired(t); if (!text) return;
+    const rank = i => i.t === 'board' ? 0 : i.t === 'wire' ? 2 : 1, list = L.lay(H.parse(text)).filter(i => !(MODULES[t] && i.t === 'board')).sort((a, z) => rank(a) - rank(z)), pic = s('svg', { class: 'benchsvg' }, list.map(i => make(i).g));
+    peek.replaceChildren(pic); peek.hidden = false;
+    const q = pic.getBBox(); pic.setAttribute('viewBox', `${q.x - 0.5} ${q.y - 0.5} ${q.width + 1} ${q.height + 1}`);
+    const r = side.getBoundingClientRect(), w = peek.offsetWidth, tall = peek.offsetHeight, beside = r.left - w - 8;
+    peek.style.left = Math.max(8, beside) + 'px'; peek.style.top = clamp(beside >= 8 ? by.getBoundingClientRect().top - tall / 2 : by.getBoundingClientRect().bottom + 8, 8, Math.max(8, innerHeight - tall - 8)) + 'px';
+  }
+  const hidePeek = () => { peek.hidden = true; };
   function drawerPane() {
     const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
     const fill = () => {
       const q = find.value.trim().toLowerCase(), groups = DRAWER.map(([name, all]) => [name, all.filter(([text, t]) => !q || (text + ' ' + t).toLowerCase().includes(q))]).filter(g => g[1].length);
-      list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
+      list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }, { onpointerenter: e => { if (e.pointerType === 'mouse') showPeek(t, e.currentTarget); }, onpointerleave: hidePeek, onfocus: e => { if (e.target.matches(':focus-visible')) showPeek(t, e.target); }, onblur: hidePeek }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
       if (q) list.after(mine); else list.before(mine);                          // what you search for stands right below the search box
     };
     find.addEventListener('input', fill); fill();

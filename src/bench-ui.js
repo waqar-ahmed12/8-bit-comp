@@ -306,7 +306,8 @@ function benchPart(root) {
   }
   function copySel() {
     if (!sel.size) return say2('Select something to copy.');
-    const ids = L.withWiring(items, sel); clip = { list: items.filter(i => ids.has(i.id)), rails: L.onRail(items, items.filter(i => ids.has(i.id))) };
+    const ids = sel.size === 1 && itemOf([...sel][0]).t !== 'board' ? sel : L.withWiring(items, sel); clip =      // one part alone is copied alone
+    { list: items.filter(i => ids.has(i.id)), rails: L.onRail(items, items.filter(i => ids.has(i.id))) };
     say2(`Copied ${clip.list.length === 1 ? clip.list[0].id : clip.list.length + ' parts and wires, with their wiring'}. Now press Paste, then click where it goes.`);
   }
   function cutSel() {
@@ -737,11 +738,22 @@ function benchPart(root) {
       h('ul', { class: 'b-projects plain' }, list.map((b, k) => h('li', {}, h('span', {}, b.name, h('small', { text: b.bare ? things(b.items.filter(i => i?.t !== 'board')) + ', no breadboard' : things(b.items) })), button('Put on the bench', () => useBlock(b), { 'aria-label': `Put ${b.name} on the bench` }),
         button('Delete', e => { if (sure !== k) { sure = k; e.target.textContent = 'Really delete?'; return; } keepIt('bench.blocks', JSON.stringify(blocks().filter((_, n) => n !== k))); minePane(); say2(`The block "${b.name}" is deleted. Copies on your benches stay.`); }, { 'aria-label': `Delete ${b.name}` })))));
   }
+  // A small picture of the part, wired, beside the drawer. It is drawn with the bench's own drawing.
+  const peek = h('div', { class: 'b-peek', hidden: true, 'aria-hidden': true }); root.append(peek);
+  function showPeek(t, by) {
+    const text = H.wired(t); if (!text) return;
+    const rank = i => i.t === 'board' ? 0 : i.t === 'wire' ? 2 : 1, list = L.lay(H.parse(text)).filter(i => !(MODULES[t] && i.t === 'board')).sort((a, z) => rank(a) - rank(z)), pic = s('svg', { class: 'benchsvg' }, list.map(i => make(i).g));
+    peek.replaceChildren(pic); peek.hidden = false;
+    const q = pic.getBBox(); pic.setAttribute('viewBox', `${q.x - 0.5} ${q.y - 0.5} ${q.width + 1} ${q.height + 1}`);
+    const r = side.getBoundingClientRect(), w = peek.offsetWidth, tall = peek.offsetHeight, beside = r.left - w - 8;
+    peek.style.left = Math.max(8, beside) + 'px'; peek.style.top = clamp(beside >= 8 ? by.getBoundingClientRect().top - tall / 2 : by.getBoundingClientRect().bottom + 8, 8, Math.max(8, innerHeight - tall - 8)) + 'px';
+  }
+  const hidePeek = () => { peek.hidden = true; };
   function drawerPane() {
     const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
     const fill = () => {
       const q = find.value.trim().toLowerCase(), groups = DRAWER.map(([name, all]) => [name, all.filter(([text, t]) => !q || (text + ' ' + t).toLowerCase().includes(q))]).filter(g => g[1].length);
-      list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
+      list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }, { onpointerenter: e => { if (e.pointerType === 'mouse') showPeek(t, e.currentTarget); }, onpointerleave: hidePeek, onfocus: e => { if (e.target.matches(':focus-visible')) showPeek(t, e.target); }, onblur: hidePeek }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
       if (q) list.after(mine); else list.before(mine);                          // what you search for stands right below the search box
     };
     find.addEventListener('input', fill); fill();
