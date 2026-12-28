@@ -280,7 +280,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 .b-pins .lv-high, .b-gatelist .lv-high, .b-probeword.lv-high { fill: var(--hi); color: var(--hi); font-weight: 700; }
 .b-pins .lv-between, .b-probeword.lv-between { fill: light-dark(#8a6500, #f4c20d); color: light-dark(#8a6500, #f4c20d); font-weight: 700; }
 .b-pins .lv-open, .b-gatelist .lv-open, .b-probeword.lv-open { text-decoration: underline dashed; }
-.b-gatelist { margin: 6px 0; padding-left: 1.4em; font: 14px/1.7 var(--mono); } .b-gatelist span + span { margin-left: 6px; }
+.b-gatelist { margin: 6px 0; padding-left: 1.4em; font: 14px/1.7 var(--mono); } .b-gatelist span + span { margin-left: 6px; } .b-low { text-decoration: overline; } .b-pane textarea.b-bytes { font: 13px/1.5 var(--mono); white-space: pre; overflow: auto; }
 /* the side */
 .b-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1.5px solid var(--rule); margin-bottom: 10px; }
 .b-tabs button { border: 0; border-radius: 6px 6px 0 0; background: transparent; min-height: 40px; padding-inline: 10px; }
@@ -454,12 +454,17 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
         <li>Switches and buttons bounce: the contact opens and closes a few times before it rests. How long is random: 1.5 milliseconds on average, 6.2 at most.</li>
         <li>Wires and board contacts have no resistance, length or delay. The legs of a resistor or an LED reach as far as you pull them. There is no inductance and no crosstalk between wires. Real chips also want a small capacitor beside them against short dips in the supply. Here nothing dips, so nothing goes wrong without it.</li>
         <li>The NE555 stops below 4 V here. The datasheet promises only that it works from 4.5 V. Its sudden bite of current from the supply at each switch is left out, and so is the small capacitor that real circuits often have at CONT against it.</li>
+        <li>Chips with a memory do not mind data that changes just before the clock. Real ones want it to be still for about 20 nanoseconds. Data that changes in the same instant as the clock counts as not yet changed here.</li>
+        <li>Each chip has one delay for going high and one for going low, whichever input was the reason. In the datasheets some ways through a chip are faster than others.</li>
+        <li>The EEPROM 28C16 stores a byte at once. The real one is busy for up to a millisecond, and it wants a write pulse of 100 to 1,000 nanoseconds. Its typical delay and its supply current are assumed, because the datasheet gives only the largest values. You can also type its bytes in, which in real life takes a programmer.</li>
+        <li>An open input of the two CMOS chips, 28C16 and 74HC595, drifts slowly to one side here. On a real one nobody can say what it reads.</li>
+        <li>The 74LS189 follows the datasheet of its faster relative, the 74F189, the one that Ben Eater links to.</li>
         <li>Capacitors are ideal, except that a large one leaks when its + leg is the wrong way round.</li>
         <li>The supply holds its voltage up to 2 A, then gives no more.</li>
         <li>The meter is a real part, too: 10 MΩ when it measures volts, half an ohm when it measures current. It measures ohms with 2.5 V behind 2.5 kΩ. With the supply on, that reading is wrong, as it would be on a real meter.</li>
         <li>The Probe tool above the bench reads the simulation directly and never disturbs anything. The probes in the probe workshop are real circuits: they draw current and can change what they touch.</li>
         <li>When your computer cannot keep up, bench time runs slower than you chose, and the page says so. Probe versions 5 and 6 on the fast clock are such a case.</li>
-        <li>Not there yet: the other chips, your own chips, a logic analyser, guided builds after the fifth, finished circuits to copy, a 3D view of the bench, and parts 3 to 5 of the probe.</li>
+        <li>The drawer has every chip of Ben Eater's 8-bit computer. Not there yet: his 7-segment displays, more chips, your own chips, a logic analyser, guided builds after the fifth, finished circuits to copy, a 3D view of the bench, and parts 3 to 5 of the probe.</li>
       </ul>
 
       <h2 id="n-choices">Choices and assumptions</h2>
@@ -469,7 +474,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
         <li><b>Flags.</b> Only ADD and SUB change them. After SUB, carry 1 means that A was not smaller.</li>
         <li><b>Assumed for the radio.</b> Both devices send with 0 dBm (1 milliwatt), the router with 20 dBm (100 milliwatts). The receiver adds 6 dB of noise, which gives −108 dBm in 1 MHz. The two devices meet every 30 milliseconds. A connection counts as lost after 1 second of silence. The name "8BIT" and the handle number 16 are made up.</li>
         <li><b>Assumed for distance.</b> The ITU formula with the value for offices (30). The document gives it for 1.8 to 2 GHz; here it is used at 2.4 GHz.</li>
-        <li><b>Open bench, chip outputs.</b> High: 3.65 V behind 100 Ω, about 36 mA when shorted. With nothing on it, it reads 3.77 V. Low: 0.15 V behind 25 Ω, so 0.25 V at 4 mA and 0.35 V at 8 mA. After the SN74LS00 datasheet and TI's "Designing With Logic".</li>
+        <li><b>Open bench, chip outputs.</b> High: 3.65 V behind 100 Ω, about 36 mA when shorted. With nothing on it, it reads 3.77 V. Low: 0.15 V behind 25 Ω, so 0.25 V at 4 mA and 0.35 V at 8 mA. After the SN74LS00 datasheet and TI's "Designing With Logic". The bus chips 74LS173, 189 and 245 are about three times as strong, after the SN74LS245 datasheet.</li>
         <li><b>Open bench, chip inputs.</b> 20 kΩ to VCC behind a diode, switching at about 1.1 V. So an open input rests at about 1.3 V and reads high most of the time. Chips start to work at 3.5 V.</li>
         <li><b>Open bench, other parts.</b> Red LED 1.9 V at 10 mA (Kingbright WP7113ID). Resistors take 1/4 W (Yageo CFR). Bounce after the measurements of Jack Ganssle; Omron promises at most 5 milliseconds for its B3F buttons. 1N4148 diode 0.62 to 0.72 V at 5 mA (Vishay). LM339 comparator: 25 nA out of each input, 2 mV offset, 300 ns, output only pulls down (onsemi LM339/D).</li>
         <li><b>Open bench, assumed.</b> What happens above the datasheet limits, the temperatures for smoke and death, the noise on open inputs, the spread between chips, and the voltages of yellow, green, blue and white LEDs.</li>
@@ -3025,6 +3030,8 @@ const quirk = name => { let x = 2166136261; for (let i = 0; i < name.length; i++
 /* ---------- Chips ----------
    Each file in chips/ calls defineChip once. */
 const CHIPS = {};
+// For chips with numbers inside: levels, lowest bit first, as a number, and back
+const asNumber = levels => levels.reduceRight((n, h) => 2 * n + +!!h, 0), asBits = (n, count) => range(count).map(i => n >> i & 1);
 // c inputs of n are high
 // CMP: the first pin is above the second (such an output only pulls down or lets go). CLOCK: swings by itself.
 // TIMER: RESET low switches off, else TRIG low switches on, else THRES high switches off, else it stays. DRAIN: the same, but it only pulls down or lets go.
@@ -3036,17 +3043,21 @@ const FAMILY = {
   LS: { low: [0.15, 25, 0.05], high: [1.35, 100], work: [3.5, 3.3], most: 7.2, sink: [0.008, 8] },            // SN74LS00 datasheet, TI SDYA009C
   LM339: { low: [0.05, 20, 0.013], high: null, work: [2, 1.9], most: 38, sink: [0.016, 6] },                  // onsemi LM339/D: 130 mV at 4 mA, 16 mA typ. at 1.5 V
   NE555: { low: [0.05, 11, 0.2], high: [1.2, 5], work: [4, 3.8], most: 18, sink: [0.2, 200] },   // TI SLFS022K: 0.1 V at 5 mA, 0.15 V at 8 mA, high 3.3 V at 100 mA. It promises to work from 4.5 V
+  BUS: { low: [0.15, 8.5, 0.1], high: [1.35, 30], work: [3.5, 3.3], most: 7.2, sink: [0.024, 24] },           // LS with strong outputs that can let go, SN74LS245 datasheet: low at most 0.4 V at 12 mA and 0.5 V at 24 mA, 40 to 225 mA when shorted
+  ROM: { low: [0.01, 100, 0.02], high: [0.01, 300], work: [3.5, 3.3], most: 6.5, sink: [0.0021, 2.1] },       // AT28C16 datasheet: low at most 0.4 V at 2.1 mA, high at least 2.4 V at 0.4 mA, never above 6.25 V
+  HC: { low: [0.01, 28, 0.08], high: [0.01, 33], work: [2, 1.9], most: 7.2, sink: [0.006, 6] },               // SN74HC595 datasheet: 0.17 V away from ground and 0.2 V from VCC at 6 mA
 };
 function defineChip(d) {
   const bad = why => { throw Error(`Chip ${d.name}: ${why}`); }, pins = d.pins.trim().split(/\s+/);
   const pin = name => { const i = pins.indexOf(name); return i < 0 ? bad(`there is no pin called ${name}`) : i; };
   if (pins.length % 2 && !d.row || new Set(pins).size < pins.length) bad('pins must be an even number of different names');
-  const gates = d.logic.trim().split(/\s*\n\s*/).map(line => {
-    const m = line.match(/^(\S+) = (\w+)\((.*)\)$/) || bad(`cannot read "${line}"`);
-    if (!KIND[m[2]]) bad(`unknown gate ${m[2]}`);
-    return { out: pin(m[1]), kind: m[2], in: m[3] ? m[3].split(/\s*,\s*/).map(pin) : [] };
+  // One gate for each output. With run, a line is a block with several outputs, which run works out together
+  const gates = d.logic.trim().split(/\s*\n\s*/).flatMap((line, block) => {
+    const m = line.match(d.run ? /^(.+) = (\w+)\((.*)\)$/ : /^(\S+) = (\w+)\((.*)\)$/) || bad(`cannot read "${line}"`), ins = m[3] ? m[3].split(/\s*,\s*/).map(pin) : [];
+    if (!d.run && !KIND[m[2]]) bad(`unknown gate ${m[2]}`);
+    return m[1].split(/\s+/).map(out => ({ out: pin(out), kind: m[2], in: ins, block }));
   });
-  CHIPS[d.name] = { load: 1, family: 'LS', ...d, pins, gates, vcc: pin('VCC'), gnd: pin('GND'), ins: [...new Set(gates.flatMap(g => g.kind === 'CMP' ? [] : g.in))].map(i => { const l = d.levels?.[pins[i]]; return Array.isArray(l) ? [i, pin(l[0]), l[1]] : [i, -1, l]; }), inside: (d.inside || []).map(([a, b, r]) => [pin(a), pin(b), r]) };
+  CHIPS[d.name] = { load: 1, family: 'LS', deep: 3, ...d, pins, gates, vcc: pin('VCC'), gnd: pin('GND'), low: (d.low || '').split(' ').filter(Boolean).map(pin), ins: [...new Set(gates.flatMap(g => g.kind === 'CMP' ? [] : g.in))].map(i => { const l = Array.isArray(d.levels) ? d.levels : d.levels?.[pins[i]]; return Array.isArray(l) ? [i, pin(l[0]), l[1]] : [i, -1, l]; }), inside: (d.inside || []).map(([a, b, r]) => [pin(a), pin(b), r]) };
 }
 
 /* ---------- Parts with a circuit inside ----------
@@ -3058,9 +3069,9 @@ function defineModule(m) { MODULES[m.name] = m; }
 /* ---------- Where things are ----------
    A part keeps the grid points of its legs. Whether a leg is connected follows only from what lies under it. */
 const turn = (x, y, r) => r === 1 ? [-y, x] : r === 2 ? [-x, -y] : r === 3 ? [y, -x] : [x, y];          // r quarter turns, clockwise
-const dip = n => range(n).map(i => i < n / 2 ? [i, 0] : [n - 1 - i, -3]);
+const dip = (n, deep) => range(n).map(i => i < n / 2 ? [i, 0] : [n - 1 - i, -deep]);
 const LEGS = { switch: [[0, 0], [1, 0], [2, 0]], pot: [[0, 0], [1, 0], [2, 0]], button: [[0, 0], [2, 0], [0, -3], [2, -3]], supply: [[0, 0], [0, 3]] };
-const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pins.map((_, i) => [i, 0]) : dip(c.pins.length) : m ? m.posts.map(p => [p[1], p[2]]) : LEGS[t] || []; };
+const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pins.map((_, i) => [i, 0]) : dip(c.pins.length, c.deep) : m ? m.posts.map(p => [p[1], p[2]]) : LEGS[t] || []; };
 const legs = it => it.p ? [it.p[0], it.p[it.p.length - 1]]
   : shape(it.t).map(([x, y]) => { const q = turn(x, y, it.r || 0); return [it.x + q[0], it.y + q[1]]; });
 
@@ -3072,7 +3083,7 @@ const posts = it => it.t === 'supply' ? ['+', '-'] : MODULES[it.t] ? MODULES[it.
 // The name of the metal strip under a hole, or null where there is no hole
 function strip(b, x, y) {
   const [c, q] = local(b, x, y);
-  if (c < 0 || c >= b.n || q < 0 || q > 19) return null;
+  if (c < 0 || c >= b.n || q < 0 || q > (b.rail ? 1 : 19)) return null;      // a rail on its own has only its two rows
   if (q >= 4 && q <= 8) return `${b.id}:${c}a`;
   if (q >= 11 && q <= 15) return `${b.id}:${c}f`;
   return (q < 2 || q > 17) && railHole(b.n, c) ? `${b.id}:r${q}` : null;
@@ -3258,10 +3269,12 @@ class Part {
       const input = (pin, ref, k = ref < 0 ? 1.1 : 1) => { const q = { pin, ref, k, part: this, h: 0, th: ref < 0 ? k + 0.05 * quirk(`${it.id}.${pin}`) : 0.002 * quirk(`${it.id}.${pin}`), node: 0, gnd: 0, gates: [] }; this.ins.push(q); return q; };
       this.ins = []; d.ins.forEach(q => input(...q));
       this.gates = d.gates.map((g, k) => {
-        const q = 1 + 0.15 * quirk(`${it.id}/${k}`), o = { part: this, pin: g.out, kind: g.kind, is: KIND[g.kind], open: !this.family.high || g.kind === 'DRAIN', hold: 0, ins: g.kind === 'CMP' ? [input(g.in[0], g.in[1])] : g.in.map(i => this.ins.find(x => x.pin === i)), out: OFF, next: OFF, due: -1, n: 0, rate: 0, ns: [d.delay[1] * q, d.delay[0] * q, d.delay[0] * q], node: 0, hi: null, lo: null, hz: 0, swing: 0, beats: 0 };
+        const q = 1 + 0.15 * quirk(`${it.id}/${k}`), o = { part: this, pin: g.out, kind: g.kind, is: KIND[g.kind], open: !this.family.high || g.kind === 'DRAIN', hold: 0, ins: g.kind === 'CMP' ? [input(g.in[0], g.in[1])] : g.in.map(i => this.ins.find(x => x.pin === i)), out: OFF, next: OFF, due: -1, n: 0, rate: 0, ns: [d.delay[1] * q, d.delay[0] * q, (d.delay[2] ?? d.delay[0]) * q], wake: (d.delay[3] || 0) * q, block: null, want: OFF, node: 0, hi: null, lo: null, hz: 0, swing: 0, beats: 0 };
         o.ins.forEach(i => i.gates.push(o));
         return o;
       });
+      // A block: some inputs and the outputs that follow from them. was: the levels it saw last. mem: what it remembers, null without supply
+      this.blocks = []; if (d.run) this.gates.forEach((g, k) => { g.block = this.blocks[d.gates[k].block] ||= { part: this, kind: g.kind, ins: g.ins, gates: [], was: null, mem: null }; g.block.gates.push(g); });
     }
     if (it.t === 'switch') { this.pos = +!!it.on; this.contacts = [0, 1].map(k => ({ on: k === this.pos, e: null, run: 0 })); }
     if (it.t === 'button') { this.pos = +!!it.on; this.contacts = [{ on: !!it.on, e: null, run: 0 }]; }
@@ -3432,7 +3445,7 @@ class Bench {
       for (const p of chips) {
         const v = V[p.vcc] - V[p.gnd], live = v > p.family.work[+p.live];
         if (Math.abs(v - p.v) > 1e-3) { p.v = v; again = true; for (const e of p.pads) e.vcc = v; }
-        if (live !== p.live) { p.live = live; again = true; if (!live) for (const g of p.gates) { g.next = OFF; g.due = -1; g.hold = 0; this.put(g, OFF); } }
+        if (live !== p.live) { p.live = live; again = true; if (!live) { for (const g of p.gates) { g.next = OFF; g.due = -1; g.hold = 0; this.put(g, OFF); } for (const k of p.blocks) k.was = k.mem = null; } }
         const push = p.gates.filter(g => !g.open), up = push.filter(g => g.out === 1).length / (push.length || 1), s = p.chip.supply;
         p.rail.v0 = (s[1] + (s[0] - s[1]) * up) / 1000;
       }
@@ -3443,7 +3456,7 @@ class Bench {
     for (const g of this.groups) { this.bank(g); this.flush(g); g.cache.clear(); g.now = this.snap(g); g.seen = [g.now]; this.moving.add(g); g.calm = 0; if (g.caps.length) this.next(g, 1); }
     this.look();
     this.read(this.inputs);
-    for (const p of chips) if (p.live) for (const g of p.gates) this.judge(g);
+    for (const p of chips) if (p.live) { for (const k of p.blocks) this.think(k); for (const g of p.gates) this.judge(g); }
   }
   // Remember a solved state: voltages, currents, power, and what flows into the rails
   snap(g, s = { v: new Float64Array(g.nodes.length), i: new Float64Array(g.els.length), w: new Float64Array(g.els.length), rail: new Float64Array(g.hubs.length), ns: 0, z: null }) {
@@ -3506,17 +3519,24 @@ class Bench {
 
   /* ---------- Gates ---------- */
   read(list) {
-    const { V, noise } = this;
-    for (const q of list) { const ref = V[q.gnd] + noise[q.gnd], zero = V[q.part.gnd], h = V[q.node] + noise[q.node] - (q.ref < 0 ? ref : zero + q.k * (ref - zero)) > q.th ? 1 : 0; if (h !== q.h) { q.h = h; if (q.part.live) for (const g of q.gates) this.judge(g); } }
+    const { V, noise } = this; let blocks = null;
+    for (const q of list) { const ref = V[q.gnd] + noise[q.gnd], zero = V[q.part.gnd], h = V[q.node] + noise[q.node] - (q.ref < 0 ? ref : zero + q.k * (ref - zero)) > q.th ? 1 : 0; if (h !== q.h) { q.h = h; if (q.part.live) for (const g of q.gates) if (g.block) (blocks ||= new Set()).add(g.block); else this.judge(g); } }
+    if (blocks) for (const k of blocks) this.think(k);                            // once all of its inputs are read
+  }
+  // What do the outputs of a block follow from its inputs? Without a change of the inputs this changes nothing, so it may be asked again at any time.
+  // ponytail: no setup times. Data that changes in the same instant as the clock counts as not yet changed; a warning for "too close" would go here
+  think(k) {
+    const d = k.part.chip, now = k.ins.map(q => q.h), out = d.run(now, k.was || now, k.mem ||= d.start ? d.start(this.rnd) : {}, k.part.item);
+    k.was = now; k.gates.forEach((g, i) => { g.want = out[i] == null ? OFF : +!!out[i]; this.judge(g); });
   }
   // What should this output be, and when will it get there? A pulse shorter than the delay is swallowed.
   judge(g) {
     let c = 0; for (const q of g.ins) c += q.h;
-    const want = g.kind === 'CLOCK' ? g.swing : g.is(c, g.ins.length, g) ? g.open ? OFF : 1 : 0;
+    const want = g.block ? g.want : g.kind === 'CLOCK' ? g.swing : g.is(c, g.ins.length, g) ? g.open ? OFF : 1 : 0;
     if (want === g.next) return;
     g.next = want;
     if (want === g.out) { g.due = -1; return; }
-    g.due = this.t + g.ns[want] * (0.98 + 0.04 * this.rnd());
+    g.due = this.t + (g.out === OFF && g.wake || g.ns[want]) * (0.98 + 0.04 * this.rnd());
     this.queue.push(g.due, g);
   }
   put(g, out) { g.out = out; if (g.hi) g.hi.on = out === 1; if (g.lo) g.lo.on = out === 0; }
@@ -3631,10 +3651,48 @@ class Bench {
   // Count the changes on the net under the logic probe
   look() { const w = this.watch; if (!w || w.net === undefined) return; const l = this.level(w.net); if (l !== w.level && l !== 'between') { w.count++; w.level = l; } }
 }
-return { Bench, Solver, Element, curve, CHIPS, defineChip, MODULES, defineModule, KIND, FAMILY, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
+return { Bench, Solver, Element, curve, CHIPS, asNumber, asBits, defineChip, MODULES, defineModule, KIND, FAMILY, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
 })();
-const defineChip = BenchSim.defineChip, defineModule = BenchSim.defineModule;
+const { defineChip, defineModule, asNumber, asBits } = BenchSim;
 if (typeof module !== 'undefined') module.exports = BenchSim;
+
+defineChip({
+  name: '28C16', about: 'Memory (EEPROM): 2,048 bytes that stay without supply',
+  pins: 'A7 A6 A5 A4 A3 A2 A1 A0 IO0 IO1 IO2 GND IO3 IO4 IO5 IO6 IO7 CE A10 OE WE A9 A8 VCC',
+  logic: 'IO0 IO1 IO2 IO3 IO4 IO5 IO6 IO7 = MEMORY(CE, OE, WE, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, IO0, IO1, IO2, IO3, IO4, IO5, IO6, IO7)',
+  low: 'CE OE WE', deep: 6, bytes: 2048,
+  // The bytes are in item.data, { address: byte }, and are saved with the bench. A byte that is not in there is empty: 255.
+  // The address counts from the start of the write pulse, the data from its end.
+  // ponytail: a byte is ready at once, and the pulse may be as long as you like. The real chip is busy for up to 1 ms and wants 100 to 1,000 ns
+  run([ce, oe, we, ...more], was, mem, item) {
+    const a = asNumber(more.slice(0, 11));
+    if (!ce && !we && oe) mem.at ??= a;
+    else if (mem.at != null) { if (oe) (item.data ||= {})[mem.at] = asNumber(was.slice(14)); mem.at = null; }
+    return ce || oe || !we ? [] : asBits(item.data?.[a] ?? 255, 8);
+  },
+  holds: (mem, levels, item) => { const a = asNumber(levels.slice(3, 14)); return `${(item.data?.[a] ?? 255).toString(16).padStart(2, '0')} at address ${a.toString(16).padStart(3, '0')}, both in hex; A10 to A0 choose the address`; },
+  family: 'ROM', levels: ['VCC', 0.28], delay: [100, 100, 40], supply: [15, 15], least: 4.5, most: 5.5,
+  sheet: 'https://eater.net/datasheets/28c16.pdf',
+  note: 'CE and OE low, WE high: it shows the byte at the address. OE high and a short low pulse at WE: it stores what is on the IO pins. It is twice as wide as the other chips: put its lower pins in row g and its upper pins in row c. Ben Eater uses it for the control logic and for the decimal display.',
+});
+
+defineChip({
+  name: '74HC595', about: 'Shift register, 8 bits, with an output register',
+  pins: "QB QC QD QE QF QG QH GND QH' SRCLR SRCLK RCLK OE SER QA VCC",
+  logic: "QH' QA QB QC QD QE QF QG QH = SHIFTER(OE, SRCLR, SRCLK, RCLK, SER)",
+  low: 'OE SRCLR',
+  start: rnd => ({ row: Math.floor(rnd() * 256), out: Math.floor(rnd() * 256) }),
+  run([off, clr, clk, latch], was, mem) {
+    const before = mem.row;                                                      // with both clocks joined, the outputs stay one step behind
+    if (!clr) mem.row = 0; else if (clk && !was[2]) mem.row = (mem.row << 1 | was[4]) & 255;
+    if (latch && !was[3]) mem.out = before;
+    return [mem.row >> 7, ...off ? [] : asBits(mem.out, 8)];
+  },
+  holds: mem => `${mem.row.toString(2).padStart(8, '0')} in the shift register and ${mem.out.toString(2).padStart(8, '0')} in the output register, H first and A last`,
+  family: 'HC', levels: ['VCC', 0.5], delay: [17, 17, 23, 15], supply: [0.01, 0.01], least: 2, most: 6,
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74hc595.pdf',
+  note: "Each time SRCLK goes up, the bit at SER moves into A and all others move on by one. When RCLK goes up, the outputs show the row. QH' feeds the next 595. This is a CMOS chip: its inputs switch at half the supply, and an open one is neither high nor low. Ben Eater uses two of them in his EEPROM programmer, not in the computer itself.",
+});
 
 defineChip({
   name: '74LS00', about: 'Four NAND gates',
@@ -3684,6 +3742,170 @@ defineChip({
 });
 
 defineChip({
+  name: '74LS107', about: 'Two JK flip-flops with clear',
+  pins: '1J 1Q̄ 1Q 1K 2Q 2Q̄ GND 2J 2CLK 2CLR 2K 1CLK 1CLR VCC',
+  logic: `1Q 1Q̄ = FLIPFLOP(1CLR, 1CLK, 1J, 1K)
+          2Q 2Q̄ = FLIPFLOP(2CLR, 2CLK, 2J, 2K)`,
+  low: '1CLR 2CLR',
+  start: rnd => ({ q: rnd() < 0.5 }),
+  run([clr, clk], was, mem) {
+    if (!clr) mem.q = 0;
+    else if (!clk && was[1]) mem.q = mem.q ? !was[3] : was[2];
+    return [mem.q, !mem.q];
+  },
+  holds: mem => +!!mem.q,
+  delay: [15, 15], supply: [4, 4],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls107a.pdf',
+  note: 'It changes when the clock goes down. J high sets it, K high clears it, both high turn it round each time, both low keep it. CLR low clears it at once. Ben Eater\'s kits use it in place of the 74LS76, which has other pins.',
+});
+
+defineChip({
+  name: '74LS138', about: 'Decoder, 3 bits to 8 outputs',
+  pins: 'A B C G2A G2B G1 Y7 GND Y6 Y5 Y4 Y3 Y2 Y1 Y0 VCC',
+  logic: 'Y0 Y1 Y2 Y3 Y4 Y5 Y6 Y7 = DECODER(G1, G2A, G2B, A, B, C)',
+  low: 'G2A G2B Y0 Y1 Y2 Y3 Y4 Y5 Y6 Y7',
+  run([on, off, off2, ...abc]) {
+    const n = on && !off && !off2 ? asNumber(abc) : -1;
+    return [0, 1, 2, 3, 4, 5, 6, 7].map(k => k !== n);
+  },
+  delay: [21, 20], supply: [6.3, 6.3],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls138.pdf',
+  note: 'A, B and C are a number, A counts 1. The output with that number goes low, all others stay high. It works only while G1 is high and G2A and G2B are low.',
+});
+
+defineChip({
+  name: '74LS139', about: 'Two decoders, 2 bits to 4 outputs',
+  pins: '1G 1A 1B 1Y0 1Y1 1Y2 1Y3 GND 2Y3 2Y2 2Y1 2Y0 2B 2A 2G VCC',
+  logic: `1Y0 1Y1 1Y2 1Y3 = DECODER(1G, 1A, 1B)
+          2Y0 2Y1 2Y2 2Y3 = DECODER(2G, 2A, 2B)`,
+  low: '1G 1Y0 1Y1 1Y2 1Y3 2G 2Y0 2Y1 2Y2 2Y3',
+  run: ([off, ...ab]) => [0, 1, 2, 3].map(k => off || k !== asNumber(ab)),
+  delay: [18, 25], supply: [6.8, 6.8],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls139a.pdf',
+  note: 'A and B are a number, A counts 1. The output with that number goes low, the other three stay high. G high switches a decoder off: all four outputs are high.',
+});
+
+defineChip({
+  name: '74LS157', about: 'Selector: takes 4 bits from A or from B',
+  pins: 'S 1A 1B 1Y 2A 2B 2Y GND 3Y 3B 3A 4Y 4B 4A G VCC',
+  logic: `1Y = SELECTOR(G, S, 1A, 1B)
+          2Y = SELECTOR(G, S, 2A, 2B)
+          3Y = SELECTOR(G, S, 3A, 3B)
+          4Y = SELECTOR(G, S, 4A, 4B)`,
+  low: 'G',
+  run: ([off, s, a, b]) => [!off && (s ? b : a)],
+  delay: [15, 18], supply: [9.7, 9.7],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls157.pdf',
+  note: 'S low passes the A inputs on to Y, S high the B inputs. G high makes all four outputs low.',
+});
+
+defineChip({
+  name: '74LS161', about: 'Counter, 4 bits',
+  pins: 'CLR CLK A B C D ENP GND LOAD ENT QD QC QB QA RCO VCC',
+  logic: 'QA QB QC QD RCO = COUNTER(CLR, CLK, LOAD, ENP, ENT, A, B, C, D)',
+  low: 'CLR LOAD',
+  start: rnd => ({ n: Math.floor(rnd() * 16) }),
+  run([clr, clk, , , ent], was, mem) {
+    if (!clr) mem.n = 0;
+    else if (clk && !was[1]) { if (!was[2]) mem.n = asNumber(was.slice(5)); else if (was[3] && was[4]) mem.n = mem.n + 1 & 15; }
+    return [...asBits(mem.n, 4), ent && mem.n === 15];
+  },
+  holds: mem => `${mem.n.toString(2).padStart(4, '0')}, which is ${mem.n}`,
+  delay: [13, 18], supply: [18, 19],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls161a.pdf',
+  note: 'It adds 1 each time the clock goes up, while ENP and ENT are high. QA counts 1, QD counts 8. With LOAD low, the clock copies A to D instead. CLR low sets it to 0 at once. RCO goes high at 15: wire it to ENT of a second counter to count further.',
+});
+
+defineChip({
+  name: '74LS173', about: 'Register, 4 bits, with outputs that can let go',
+  pins: 'M N 1Q 2Q 3Q 4Q CLK GND G1 G2 4D 3D 2D 1D CLR VCC',
+  logic: `1Q = REGISTER(M, N, CLR, CLK, G1, G2, 1D)
+          2Q = REGISTER(M, N, CLR, CLK, G1, G2, 2D)
+          3Q = REGISTER(M, N, CLR, CLK, G1, G2, 3D)
+          4Q = REGISTER(M, N, CLR, CLK, G1, G2, 4D)`,
+  low: 'M N G1 G2',
+  start: rnd => ({ q: rnd() < 0.5 }),
+  run([m, n, clr, clk], was, mem) {
+    if (clr) mem.q = 0;
+    else if (clk && !was[3] && !was[4] && !was[5]) mem.q = was[6];
+    return m || n ? [] : [mem.q];
+  },
+  holds: mem => +!!mem.q,
+  family: 'BUS', delay: [17, 22, 11, 16], supply: [19, 19],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls173a.pdf',
+  note: 'It stores D when the clock goes up, but only while G1 and G2 are both low. M or N high makes the outputs let go; it still remembers. Here CLR works when it is high: wire it to − when you do not use it.',
+});
+
+defineChip({
+  name: '74LS189', about: 'Memory (RAM): 16 words of 4 bits',
+  pins: 'A0 CS WE D0 O0 D1 O1 GND O2 D2 O3 D3 A3 A2 A1 VCC',
+  logic: 'O0 O1 O2 O3 = MEMORY(CS, WE, A0, A1, A2, A3, D0, D1, D2, D3)',
+  low: 'CS WE O0 O1 O2 O3',
+  start: rnd => ({ words: Array.from({ length: 16 }, () => Math.floor(rnd() * 16)) }),
+  run([cs, we, ...more], was, mem) {
+    const a = asNumber(more.slice(0, 4));
+    if (!cs && !we) mem.words[a] = asNumber(more.slice(4));
+    return cs || !we ? [] : asBits(~mem.words[a], 4);
+  },
+  holds: (mem, levels) => { const a = asNumber(levels.slice(2, 6)); return `${mem.words[a].toString(2).padStart(4, '0')} in word ${a}, the one that A3 to A0 choose`; },
+  family: 'BUS', load: 1.5, delay: [18.5, 13.5, 5, 7.5], supply: [37, 37],
+  sheet: 'https://eater.net/datasheets/74189.pdf',
+  note: 'The outputs show the stored bits upside down: a stored 1 comes out low. Four NOT gates turn them back. CS and WE low write, and the outputs let go meanwhile. CS low and WE high read. Without supply it forgets everything, and it starts with random bits. Ben Eater writes 74189; the times here are those of the 74F189 in his datasheet.',
+});
+
+defineChip({
+  name: '74LS245', about: 'Eight switches between two buses, in both directions',
+  pins: 'DIR A1 A2 A3 A4 A5 A6 A7 A8 GND B8 B7 B6 B5 B4 B3 B2 B1 OE VCC',
+  logic: `A1 B1 = PASS(OE, DIR, A1, B1)
+          A2 B2 = PASS(OE, DIR, A2, B2)
+          A3 B3 = PASS(OE, DIR, A3, B3)
+          A4 B4 = PASS(OE, DIR, A4, B4)
+          A5 B5 = PASS(OE, DIR, A5, B5)
+          A6 B6 = PASS(OE, DIR, A6, B6)
+          A7 B7 = PASS(OE, DIR, A7, B7)
+          A8 B8 = PASS(OE, DIR, A8, B8)`,
+  low: 'OE',
+  run: ([off, dir, a, b]) => off ? [] : dir ? [null, a] : [b, null],
+  family: 'BUS', load: 0.5, delay: [8, 8, 15, 26], supply: [48, 62],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls245.pdf',
+  note: 'With OE low it passes 8 bits on: from A to B while DIR is high, from B to A while DIR is low. With OE high both sides let go. So several chips can share one bus, as long as only one of them speaks at a time.',
+});
+
+defineChip({
+  name: '74LS273', about: 'Register, 8 bits, with clear',
+  pins: 'CLR 1Q 1D 2D 2Q 3Q 3D 4D 4Q GND CLK 5Q 5D 6D 6Q 7Q 7D 8D 8Q VCC',
+  logic: `1Q = REGISTER(CLR, CLK, 1D)
+          2Q = REGISTER(CLR, CLK, 2D)
+          3Q = REGISTER(CLR, CLK, 3D)
+          4Q = REGISTER(CLR, CLK, 4D)
+          5Q = REGISTER(CLR, CLK, 5D)
+          6Q = REGISTER(CLR, CLK, 6D)
+          7Q = REGISTER(CLR, CLK, 7D)
+          8Q = REGISTER(CLR, CLK, 8D)`,
+  low: 'CLR',
+  start: rnd => ({ q: rnd() < 0.5 }),
+  run([clr, clk], was, mem) {
+    if (!clr) mem.q = 0;
+    else if (clk && !was[1]) mem.q = was[2];
+    return [mem.q];
+  },
+  holds: mem => +!!mem.q,
+  delay: [17, 18], supply: [17, 17],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls273.pdf',
+  note: 'It stores all eight D inputs each time the clock goes up. It has no pin that says "not now". CLR low clears it at once.',
+});
+
+defineChip({
+  name: '74LS283', about: 'Adder, 4 bits',
+  pins: 'S2 B2 A2 S1 A1 B1 C0 GND C4 S4 B4 A4 S3 A3 B3 VCC',
+  logic: 'S1 S2 S3 S4 C4 = ADDER(C0, A1, A2, A3, A4, B1, B2, B3, B4)',
+  run: ([carry, ...ab]) => asBits(asNumber(ab.slice(0, 4)) + asNumber(ab.slice(4)) + carry, 5),
+  load: 2, delay: [16, 15], supply: [19, 22],
+  sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls283.pdf',
+  note: 'It adds two numbers of 4 bits and the carry C0. A1, B1 and S1 count 1, A4, B4 and S4 count 8, C4 counts 16. For 8 bits, wire C4 of one chip to C0 of the next, and C0 of the first to −.',
+});
+
+defineChip({
   name: '74LS32', about: 'Four OR gates',
   pins: '1A 1B 1Y 2A 2B 2Y GND 3Y 3A 3B 4Y 4A 4B VCC',
   logic: `1Y = OR(1A, 1B)
@@ -3692,6 +3914,24 @@ defineChip({
           4Y = OR(4A, 4B)`,
   delay: [14, 14], supply: [3.1, 4.9],
   sheet: 'https://www.ti.com/lit/ds/symlink/sn74ls32.pdf',
+});
+
+defineChip({
+  name: '74LS76', about: 'Two JK flip-flops with preset and clear',
+  pins: '1CLK 1PRE 1CLR 1J VCC 2CLK 2PRE 2CLR 2J 2Q̄ 2Q 2K GND 1Q̄ 1Q 1K',
+  logic: `1Q 1Q̄ = FLIPFLOP(1PRE, 1CLR, 1CLK, 1J, 1K)
+          2Q 2Q̄ = FLIPFLOP(2PRE, 2CLR, 2CLK, 2J, 2K)`,
+  low: '1PRE 1CLR 2PRE 2CLR',
+  start: rnd => ({ q: rnd() < 0.5 }),
+  run([pre, clr, clk], was, mem) {
+    if (!pre || !clr) mem.q = !pre;
+    else if (!clk && was[2]) mem.q = mem.q ? !was[4] : was[3];
+    return [mem.q || !pre, !mem.q || !clr];
+  },
+  holds: mem => +!!mem.q,
+  delay: [15, 15], supply: [4, 4],
+  sheet: 'https://www.ti.com/lit/gpn/sn5476',
+  note: 'It changes when the clock goes down. J high sets it, K high clears it, both high turn it round each time, both low keep it. PRE low sets it and CLR low clears it at once, without a clock. The supply pins are not in the corners: VCC is pin 5 and GND is pin 13.',
 });
 
 defineChip({
@@ -3747,7 +3987,7 @@ const { Bench, CHIPS, MODULES, legs, turn, curve, LED, OFF } = S;
 /* ---------- A circuit as text ----------
    One part per line. "c12" is row c, column 12. T+ T- B+ B- are the rails at the top and at the bottom. "B2.c12" is on board B2.
      supply V1 5            its terminals are V1+ and V1-
-     74LS32 U1 f10          pin 1 in f10; add "turned" for the wrong way round
+     74LS32 U1 f10          pin 1 in f10; add "turned" for the wrong way round. A 28C16 is wider: pin 1 in g10
      led D1 red c20 c21     long leg, short leg
      resistor R1 220 a20 T+21
      switch S1 a30 off      left leg in a30, the middle leg next to it
@@ -3779,7 +4019,7 @@ function parse(text) {
     else if (t === 'diode') items.push({ id, t, p: [spot(a[0]), spot(a[1])] });
     else if (t === 'pot') { const [x, y] = spot(a[1]); items.push({ id, t, x, y, r: 0, ohm: +a[0], turn: +(a[2] ?? 0.5) }); }
     else if (MODULES[t]) items.push({ id, t, x: +a[0], y: +a[1], r: 0 });
-    else { const [x, y] = spot(a[0]), turned = a.includes('turned'); items.push({ id, t, x: turned ? x + CHIPS[t].pins.length / 2 - 1 : x, y: turned ? y - 3 : y, r: a.includes('quarter') ? 1 : turned ? 2 : 0, ...(t === 'CLOCK' ? { hz: +a[1] || 1 } : CHIPS[t] ? {} : { on: a.includes('on') }) }); }
+    else { const [x, y] = spot(a[0]), turned = a.includes('turned'); items.push({ id, t, x: turned ? x + CHIPS[t].pins.length / 2 - 1 : x, y: turned ? y - CHIPS[t].deep : y, r: a.includes('quarter') ? 1 : turned ? 2 : 0, ...(t === 'CLOCK' ? { hz: +a[1] || 1 } : CHIPS[t] ? {} : { on: a.includes('on') }) }); }
   }
   return items;
 }
@@ -3863,10 +4103,13 @@ function through(b, n, held) {
   return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
 }
 
+// What a block reads: a pin that works both ways does not count while the block itself drives it
+const reads = k => k.ins.filter(q => !k.gates.some(g => g.pin === q.pin && g.next !== OFF));
+
 /* ---------- Explain what is happening here ---------- */
 function explainNet(b, n, pre = '') {
   if (n === undefined) return ['Nothing is plugged in here, so nothing happens. The five holes of this row are joined inside the board. The two rows on both sides of the gap are not.'];
-  const held = reach(b), r = look(b, n, held), out = [], others = [...new Set(r.all.filter(m => inside(m.id, pre)).map(m => leg(m.p, m.leg)))], logic = r.ins.filter(q => q.part.live && q.ref < 0), post = b.places.get(pre).posts;
+  const held = reach(b), r = look(b, n, held), out = [], others = [...new Set(r.all.filter(m => inside(m.id, pre)).map(m => leg(m.p, m.leg)))], logic = r.ins.filter(q => q.part.live && q.node === n && (q.ref < 0 || q.part.chip.run)), off = r.outs.filter(g => g.part.live && !g.open && g.out === OFF), post = b.places.get(pre).posts;
   if (pre) for (const [at, key] of [...post].concat(MODULES[b.parts.get(pre.slice(0, -1)).t].posts.map(q => [q[3] + ',' + q[4], q[0]]))) { const [x, y] = at.split(',').map(Number); if (!post.has(at) && b.net(x, y, b.places.get(pre)) === n) others.push(`the terminal ${key.replace('-', '−')} outside`); }
   out.push(others.length ? `Joined here: ${list(others.length > 8 ? [...others.slice(0, 7), `${others.length - 7} more legs`] : others)}.` : 'Only wires are plugged in here, no part.');
   const heat = g => Math.abs(g.out ? g.hi.f(b.V[g.hi.a] - b.V[g.hi.b], g.hi) : g.lo.f(b.V[g.lo.a] - b.V[g.lo.b], g.lo));
@@ -3878,7 +4121,7 @@ function explainNet(b, n, pre = '') {
   else if (r.kind === 'output') { const g = [...r.up, ...r.down][0], i = heat(g); out.push(`${pinOf(g).replace('the', 'The')} holds it ${word(g.out)}: ${volts(r.v)}.` + (i > 1e-4 ? ` ${amps(i)} flow ${g.out ? 'out of' : 'into'} the pin.` : '')); const s = g.part.family.sink; if (!g.out && i > s[0]) out.push(`That is more than the ${s[1]} mA the datasheet promises for a low output.`); }
   else if (r.kind === 'held') out.push(`${through(b, n, held)} It is at ${volts(r.v)}.`);
   else if (r.outs.some(g => g.open && g.part.live)) out.push(`${pinOf(r.outs.find(g => g.open)).replace('the', 'The')} can only pull down, and it has let go. Nothing pulls this point up: a resistor of about 4.7 kΩ to + is missing.`);
-  else out.push(logic.length ? `Nothing holds this point: it floats. The open input lets a tiny current out, which lifts it to about ${volts(r.v)}. The chip reads that as high most of the time, but noise can make it read low for a moment.` : 'Nothing gives this point a voltage: it floats.');
+  else out.push((off.length ? `${list(off.map(pinOf)).replace('the', 'The')} ${off.length > 1 ? 'have' : 'has'} let go. ` : '') + (logic.some(q => q.ref < 0) ? `Nothing holds this point: it floats. The open input lets a tiny current out, which lifts it to about ${volts(r.v)}. The chip reads that as high most of the time, but noise can make it read low for a moment.` : 'Nothing gives this point a voltage: it floats.'));
   if (r.level === 'between' && r.kind !== 'float') out.push(`${volts(r.v)} is neither a proper low (below 0.8 V) nor a proper high (above 2 V). Each input decides for itself.`);
   const ins = logic;
   if (ins.length) out.push(`${ins.length === 1 ? 'The input' : 'The inputs'} ${list(ins.slice(0, 6).map(q => `${q.part.chip.pins[q.pin]} of {${q.part.id}}`))} ${ins.length === 1 ? 'reads' : 'read'} ${ins.every(q => q.h) ? 'high' : ins.some(q => q.h) ? 'it differently' : 'low'}.`);
@@ -3912,6 +4155,11 @@ function explain(b, id) {
       const [end, start, reset] = p.gates[0].ins, top = b.V[end.gnd] - down, does = p.gates[0].next ? 'OUT is high and DISCH lets go' : 'OUT is low and DISCH pulls low';
       out.push(`Its two limits are ${volts(top / 2)} for TRIG and ${volts(top)} for THRES: one third and two thirds of the supply, unless CONT is wired to something.`, `TRIG is at ${volts(b.V[start.node] - down)}, THRES at ${volts(b.V[end.node] - down)}.`);
       out.push(!reset.h ? `RESET is low${held[reset.node] ? '' : ' (open)'}, so ${does}, whatever the other pins say.` : !start.h ? `TRIG is below its limit. That starts the timer: ${does}.${end.h ? ' THRES is above its limit as well, but TRIG counts more.' : ''}` : end.h ? `THRES is above its limit. That ends it: ${does}.` : `Neither limit is reached, so the chip keeps what it did last: ${does}.`);
+    } else if (p.live && d.run) {
+      const used = p.blocks.filter(k => k.gates.some(g => b.on[g.node].length > 1)), name = q => d.pins[q.pin] + (held[q.node] ? '' : ' (open)'), are = (l, what) => l.length ? [`${list(l)} ${l.length > 1 ? 'are' : 'is'} ${what}`] : [];
+      const go = (k, out, one, more) => { const l = k.gates.filter(g => g.next === out).map(g => d.pins[g.pin]); return l.length ? [`${list(l)} ${l.length > 1 ? more : one}`] : []; };
+      for (const k of used) out.push(`${[...are(reads(k).filter(q => q.h).map(name), 'high'), ...are(reads(k).filter(q => !q.h).map(name), 'low')].join('. ')}.${d.holds ? ` It holds ${d.holds(k.mem, k.was, it)}.` : ''} So ${list([...go(k, 1, 'goes high', 'go high'), ...go(k, 0, 'goes low', 'go low'), ...go(k, OFF, 'lets go', 'let go')])}.`);
+      if (used.length < p.blocks.length) out.push(used.length ? `${p.blocks.length - used.length} of its ${p.blocks.length} parts ${p.blocks.length - used.length === 1 ? 'is' : 'are'} not used.` : 'None of its outputs is wired to anything yet.');
     } else if (p.live) {
       const used = p.gates.filter(g => b.on[g.node].length > 1 || g.ins.some(q => b.on[q.node].length > 1));
       for (const g of used) out.push(`${list(g.ins.map(q => `${d.pins[q.pin]} is ${word(q.h)}${held[q.node] ? '' : ' (open)'}`))}, so ${d.pins[d.gates[p.gates.indexOf(g)].out]} goes ${word(g.next)}. ${GATE[g.kind](g.next)}.`);
@@ -3931,6 +4179,22 @@ function explain(b, id) {
   return [i > 3e-5 ? `It is lit: ${amps(i)} flow from the long to the short leg, and it keeps ${volts(across)}.` + (i > 0.03 ? ' That is more than the 30 mA it can stand. It needs a resistor in its path.' : i < 1e-3 ? ' That is very little, so it is hard to see.' : '')
     : across < -1 ? `It is dark because it is the wrong way round: the long leg is at ${volts(v(0))}, the short leg at ${volts(v(1))}. Current only goes from the long to the short leg.`
       : `It is dark: there are only ${volts(across)} across it. A ${it.color || 'red'} LED needs about ${LED[it.color || 'red'][0].toFixed(1)} V.`, ...warm];
+}
+
+// Can this open input of a block ever change what the block does? With LOAD wired to +, for example, the counter 74LS161 never looks at A to D.
+// What is wired straight to + or − stays as it is. All the rest is tried at random, once with this input at rest and once with it moving.
+function matters(b, k, q, held) {
+  const d = k.part.chip, rnd = S.random(1); if (d.bytes) return true;
+  const fixed = k.ins.map(i => i !== q && ['plus', 'ground'].includes(look(b, i.node, held).kind));
+  for (let n = 0; n < 300; n++) {
+    const mem = JSON.stringify(d.start ? d.start(rnd) : {}), two = [0, 1].map(moves => ({ moves, mem: JSON.parse(mem), was: null }));
+    for (let step = 0; step < 4; step++) {
+      const levels = k.ins.map((i, j) => fixed[j] ? i.h : +(rnd() < 0.5));
+      const [x, y] = two.map(t => { const l = levels.map((h, j) => k.ins[j] === q && !t.moves ? 1 : h), out = d.run(l, t.was || l, t.mem, {}); t.was = l; return out.map(o => o == null ? OFF : +!!o).join(''); });
+      if (x !== y) return true;
+    }
+  }
+  return false;
 }
 
 /* ---------- Why isn't it working? ----------
@@ -3989,7 +4253,7 @@ function why(b, { paused } = {}) {
     const by = b.els.find(e => e.f === curve.contact && (e.a === g.node || e.b === g.node) && ['plus', 'ground'].includes(look(b, e.a === g.node ? e.b : e.a, held).kind));
     if (by) find('Is a switch or a button wired to an output? Check the pins in the pinout.', `{${by.own.id}} is wired to ${pin(p, outPin(g))}. That pin is an output: it sets its own level and fights against the switch.`, by.own.id, p.id, wiresAt(key));
     else if (r.kind === 'fight') find(r.up.length && r.down.length ? 'Does any wire join two outputs?' : 'Is an output wired to something that never gives way?', explainNet(b, g.node)[1], at);
-    else if (r.outs.filter(o => !o.open).length > 1) find('Does any wire join two outputs?', `${list(r.outs.map(pinOf))} are joined. That only works as long as they agree.`.replace(/^the/, 'The'), at);
+    else if ([...r.up, ...r.down].filter(o => !o.open).length > 1) find('Does any wire join two outputs?', `${list([...r.up, ...r.down].map(pinOf))} are joined. That only works as long as they agree.`.replace(/^the/, 'The'), at);
     else if (r.kind === 'output') {
       const e = g.out === OFF ? null : g.out ? g.hi : g.lo, i = e ? e.f(b.V[e.a] - b.V[e.b], e) : 0;
       if (g.out === 1 && r.v < 2.4 && p.v > 4.5) find('How much current does each output have to give?', `${pinOf(g).replace('the', 'The')} has to give ${amps(i)}. That drags its high level down to ${volts(r.v)}. Put a larger resistor in the path.`, p.id, r.all.filter(m => !m.p.chip).map(m => m.p.id));
@@ -4012,11 +4276,12 @@ function why(b, { paused } = {}) {
   const told = new Set(), inputsAt = n => b.inputs.filter(q => q.node === n && q.part.live);
   for (const p of parts) if (p.t === 'switch' && !odd.has(p.id) && inputsAt(p.n[1]).length) spots(p.item).forEach((k, i) => { if (i !== 1 && alone(k, p.id)) { told.add(p.id); find('What does each switch connect to, in both positions?', `The ${i ? 'right' : 'left'} leg of {${p.id}} is not connected. In that position the input floats and usually reads high. Wire that leg to ${i ? '+' : '−'}.`, p.id); } });
   for (const p of chips) if (p.live) for (const g of p.gates) {
-    if (b.on[g.node].length < 2 && !g.ins.some(q => b.on[q.node].length > 1)) continue;                        // a gate that nobody uses
+    if (b.on[g.node].length < 2 && (g.block || !g.ins.some(q => b.on[q.node].length > 1))) continue;           // a gate that nobody uses
     for (const q of g.ins) {
-      if (told.has(q)) continue; told.add(q);
+      if (told.has(q) || g.block && p.gates.some(o => o.node === q.node) && g.block.gates.every(o => o.next === OFF)) continue; told.add(q);     // a pin for both directions: open while the chip is switched off is as it should be
       const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch');
       if (by && told.has(by.p.id)) continue;
+      if (r.kind === 'float' && g.block && !q.gates.some(o => matters(b, o.block, q, held))) continue;
       if (r.kind === 'float' && r.outs.some(o => o.open)) find('Can every output push its wire up?', explainNet(b, q.node).find(s => s.includes('can only pull down')) || '', p.id, r.outs.map(o => o.part.id));
       else if (r.kind === 'float' && q.ref >= 0) find('Is every input that matters connected?', by?.p.t === 'button' ? `Input ${pin(p, q.pin)} is open while the button {${by.p.id}} is not pressed, so it drifts. Add a resistor of about 10 kΩ from this row to +.` : `Input ${pin(p, q.pin)} is not connected to anything that holds it, so it drifts.`, p.id, by ? by.p.id : []);
       else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
@@ -4258,6 +4523,14 @@ function wired(t) {
     'wire e11 g6 blue', 'wire e16 g5 green', 'resistor R1 330 h3 h14', 'led D1 red g16 g14', 'wire j16 B+16 red');
   if (t === 'NE555') return GUIDES.find(g => g.id === 'pulse').finished;
   if (t === 'CLOCK') return on(...both, 'CLOCK K1 b3 1', 'wire a3 T+3 red', 'wire a5 T-5 black', 'wire e4 g4 blue', ...out(4));
+  if (CHIPS[t]) {                                               // any other chip: where its supply goes
+    const pins = CHIPS[t].pins, power = (name, sign) => {
+      const k = pins.indexOf(name), low = k < pins.length / 2, col = 2 + (low ? k : pins.length - 1 - k), rail = (low ? 'B' : 'T') + sign;
+      const hole = [col, col - 1, col + 1, col - 2, col + 2].find(c => S.strip({ x: 0, y: 0, n: 20, r: 0 }, c - 1, ROW[rail]));
+      return `wire ${low ? 'j' : 'a'}${col} ${rail}${hole} ${sign === '+' ? 'red' : 'black'}`;
+    };
+    return on(...both, `${t} U1 f2`, power('VCC', '+'), power('GND', '-'));
+  }
   return {
     board: on(...both), supply: on(...both),
     wire: on('wire a4 a12 blue', 'wire e12 f12 green'),
@@ -4271,7 +4544,15 @@ function wired(t) {
   }[t];
 }
 
-return { wired, parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
+/* The search in the drawer: every word must be there, in any order. A word counts from its beginning ("or" is not in "resistor").
+   With a digit in it, it counts anywhere and without spaces: 189, ls32, 10k, 0.1uf. */
+const plainText = t => t.toLowerCase().replace(/[µμ]/g, 'u').replace(/[ωΩ]/g, 'ohm').replace(/(\d),(?=\d)/g, '$1');
+function finds(query, text) {
+  const all = plainText(text), words = all.split(/[^a-z0-9.+]+/), tight = all.replace(/[\s-]/g, '');
+  const whole = plainText(query).replace(/[\s-]/g, ''); if (/\d/.test(whole) && tight.includes(whole)) return true;       // "LS 04"
+  return plainText(query).split(/[^a-z0-9.+]+/).filter(Boolean).every(q => /\d/.test(q) ? tight.includes(q) : words.some(w => w.startsWith(q)));
+}
+return { wired, finds, reads, parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
 })(BenchSim);
 if (typeof module !== 'undefined') module.exports = BenchHelp;
 
@@ -4578,8 +4859,8 @@ const byId = (boards, k) => boards.find(b => b.id === k.slice(0, k.lastIndexOf('
    The rectangle a part covers, before it is turned: [left, top, right, bottom] from its first leg */
 function frame(it) {
   const c = CHIPS[it.t], m = MODULES[it.t];
-  if (it.t === 'board') return [-1, -1, it.n, 20];
-  if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, -2.75, c.pins.length / 2 - 0.5, -0.25];
+  if (it.t === 'board') return [-1, -1, it.n, it.rail ? 2 : 20];
+  if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, 0.25 - c.deep, c.pins.length / 2 - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
   return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
 }
@@ -4768,7 +5049,7 @@ function withWiring(items, ids) {
 // Copies with new names. Groups stay groups of their own.
 function copy(items, chosen, dx = 0, dy = 0) {
   const name = namer(items), groups = new Map(); let g = Math.max(0, ...items.map(i => i.g || 0));
-  return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
+  return chosen.map(it => { const n = { ...it, id: name(it.t) }; if (it.data) n.data = { ...it.data }; if (it.g) { if (!groups.has(it.g)) groups.set(it.g, ++g); n.g = groups.get(it.g); } if (it.p) n.p = it.p.map(([x, y]) => [x + dx, y + dy]); else { n.x += dx; n.y += dy; } return n; });
 }
 // Rails have a gap after every fifth hole. A wire that was plugged into a rail takes the nearest free hole of the rail it lands on.
 // One of several takes the same rail as before, so that a circuit one row further down does not get + and − the wrong way round. If it lands past the end of the board, it takes the last hole.
@@ -4839,14 +5120,33 @@ function check(list) {
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
     values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
-    if (i.t === 'board') n.n = i.n === 30 ? 30 : 63; if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
+    if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (i.rail === true) n.rail = true; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
+    if (CHIPS[i.t]?.bytes) { n.data = {}; for (const [a, v] of Object.entries(i.data || {})) if (+a >= 0 && +a < CHIPS[i.t].bytes && Number.isInteger(+a) && Number.isInteger(v) && v >= 0 && v < 255) n.data[+a] = v; }
     if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
     if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
     out.push(n);
   }
   return out;
 }
-return { frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
+/* ---------- The bytes in a memory chip as text ----------
+   Each line has the address of its first byte and 16 bytes, all in hex. Lines with nothing but empty bytes (ff) are left out. */
+const hex = (n, w) => n.toString(16).padStart(w, '0');
+function dump(data = {}, size) {
+  const lines = new Set(Object.keys(data).filter(a => data[a] < 255).map(a => a >> 4));
+  return [...lines].sort((a, b) => a - b).map(l => `${hex(l * 16, 3)}: ${Array.from({ length: Math.min(16, size - l * 16) }, (_, k) => hex(data[l * 16 + k] ?? 255, 2)).join(' ')}`).join('\n');
+}
+// The way back. An address is optional: without one, bytes follow each other from 0. Throws in plain words.
+function undump(text, size) {
+  const data = {}; let a = 0;
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (/^[0-9a-f]{1,4}:$/i.test(w)) { a = parseInt(w, 16); continue; }
+    if (!/^[0-9a-f]{1,2}$/i.test(w)) throw Error(`"${w.slice(0, 12)}" is not a byte. Write two hex digits for each byte, from 00 to ff, with spaces between them.`);
+    if (a >= size) throw Error(`That is too much: the chip has ${size.toLocaleString('en')} bytes, and its last address is ${hex(size - 1, 3)}.`);
+    const v = parseInt(w, 16); if (v < 255) data[a] = v; else delete data[a]; a++;
+  }
+  return data;
+}
+return { dump, undump, frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;
 
@@ -4980,15 +5280,20 @@ function benchPart(root) {
   const draw = new Map();          // id -> that, with the item it shows
   const holeCache = new Map();
   function holesOf(bd) {
-    if (holeCache.has(bd.n)) return holeCache.get(bd.n);
+    const size = bd.n + (bd.rail ? 'rail' : ''); if (holeCache.has(size)) return holeCache.get(size);
     let d = ''; const at = { ...bd, x: 0, y: 0, r: 0 };
     for (let c = 0; c < bd.n; c++) for (let q = 0; q < 20; q++) if (S.strip(at, c, q)) d += `M${c - 0.17} ${q - 0.17}h.34v.34h-.34z`;
-    holeCache.set(bd.n, d); return d;
+    holeCache.set(size, d); return d;
   }
   const shell = (it, name, turned) => s('g', { 'data-id': it.id, class: 'b-item k-' + name, transform: turned ? `translate(${it.x} ${it.y}) rotate(${90 * (it.r || 0)})` : undefined });
   const text = (x, y, name, t, more) => s('text', { x, y, class: name, text: t, ...more });
   function drawBoard(it) {
     const n = it.n, g = shell(it, 'board', true), labels = s('g', { class: 'b-boardtext' });
+    if (it.rail) {                                                    // a power rail on its own, as pulled off a breadboard
+      g.append(s('rect', { x: -1, y: -1, width: n + 1, height: 3, rx: 0.3, class: 'b-boardface' }), s('line', { x1: 0, x2: n - 1, y1: -0.55, y2: -0.55, class: 'b-rail plus' }), s('line', { x1: 0, x2: n - 1, y1: 1.55, y2: 1.55, class: 'b-rail minus' }));
+      for (const [y, t] of [[0, '+'], [1, '−']]) for (const x of [-0.6, n - 0.42]) labels.append(text(x, y + 0.22, '', t));
+      g.append(s('path', { d: holesOf(it), class: 'b-holes' }), labels); return { g };
+    }
     g.append(s('rect', { x: -1, y: -1, width: n + 1, height: 21, rx: 0.5, class: 'b-boardface' }), s('rect', { x: -1, y: 9.25, width: n + 1, height: 0.5, class: 'b-gap' }));
     for (const [y, c] of [[-0.55, 'plus'], [1.55, 'minus'], [17.45, 'plus'], [19.55, 'minus']]) g.append(s('line', { x1: 0, x2: n - 1, y1: y, y2: y, class: 'b-rail ' + c }));
     for (let c = 0; c < n; c++) if (!c || c % 5 === 4) for (const y of [3.15, 16.55]) labels.append(text(c, y, '', c + 1));
@@ -5034,10 +5339,11 @@ function benchPart(root) {
   function drawPart(it) {
     const c = CHIPS[it.t], m = MODULES[it.t], g = shell(it, c ? 'chip' : m ? 'module' : it.t, true), [l, t, r, d] = L.frame(it), live = { g }, pins = S.shape(it.t), rect = (name, rx) => s('rect', { x: l, y: t, width: r - l, height: d - t, rx, class: name });
     if (c && !c.row) {
-      g.append(rect('b-chip', 0.12), s('path', { d: `M${l} -1.85a0.35 0.35 0 0 1 0 0.7`, class: 'b-notch' }), s('circle', { cx: 0, cy: -0.85, r: 0.13, class: 'b-dot' }), text((l + r) / 2, -1.45, 'b-chipname', it.t), text((l + r) / 2, -0.85, 'b-chipid', it.id));
-      for (const [x, y] of pins) g.append(s('rect', { x: x - 0.16, y: y === 0 ? -0.35 : -2.95, width: 0.32, height: 0.3, class: 'b-pin' }));
-      pins.forEach(([x, y], k) => g.append(text(x, y === 0 ? -0.42 : -2.25, 'b-pinnum', k + 1)));
-      live.power = s('circle', { cx: r - 0.45, cy: -1.5, r: 0.28, class: 'b-power' }); g.append(s('g', {}, s('title', { text: 'Power light: green when the chip has its supply, red when it has none' }), live.power));
+      const mid = -c.deep / 2;
+      g.append(rect('b-chip', 0.12), s('path', { d: `M${l} ${mid - 0.35}a0.35 0.35 0 0 1 0 0.7`, class: 'b-notch' }), s('circle', { cx: 0, cy: -0.85, r: 0.13, class: 'b-dot' }), text((l + r) / 2, mid + 0.2, 'b-chipname', it.t), text((l + r) / 2, mid + 0.95, 'b-chipid', it.id));
+      for (const [x, y] of pins) g.append(s('rect', { x: x - 0.16, y: y === 0 ? -0.35 : 0.05 - c.deep, width: 0.32, height: 0.3, class: 'b-pin' }));
+      pins.forEach(([x, y], k) => g.append(text(x, y === 0 ? -0.42 : 0.75 - c.deep, 'b-pinnum', k + 1)));
+      live.power = s('circle', { cx: r - 0.45, cy: mid, r: 0.28, class: 'b-power' }); g.append(s('g', {}, s('title', { text: 'Power light: green when the chip has its supply, red when it has none' }), live.power));
     } else if (c) {
       g.append(rect('b-module-board', 0.15), text((l + r) / 2, -0.15, 'b-chipid', `${it.id} ${it.hz || 1} Hz`), ...pins.map(([x]) => s('circle', { cx: x, cy: 0.35, r: 0.15, class: 'b-pin' })));
     } else if (m) {
@@ -5363,15 +5669,15 @@ function benchPart(root) {
     g.append(s('rect', { x: w / 2 - 34, y: 4, width: 68, height: hgt - 8, rx: 4, class: 'b-pinsbody' }), s('path', { d: `M${w / 2 - 8} 4a8 8 0 0 0 16 0`, class: 'b-pinsnotch' }));
     if (c.row) { c.pins.forEach((name, k) => g.append(s('text', { x: w / 2, y: 22 + k * rowH, 'text-anchor': 'middle', class: 'lv-' + lv(k), text: `${k + 1} ${name}` }))); return g; }
     for (let k = 0; k < n; k++) {
-      const left = k < half, row = left ? k : n - 1 - k, y = 22 + row * rowH, name = c.pins[k];
-      g.append(s('text', { x: left ? w / 2 - 40 : w / 2 + 40, y, 'text-anchor': left ? 'end' : 'start', class: 'lv-' + lv(k), text: left ? `${name} ${k + 1}` : `${k + 1} ${name}` }));
+      const left = k < half, row = left ? k : n - 1 - k, y = 22 + row * rowH, name = s('tspan', { class: c.low.includes(k) ? 'b-low' : '', text: c.pins[k] });
+      g.append(s('text', { x: left ? w / 2 - 40 : w / 2 + 40, y, 'text-anchor': left ? 'end' : 'start', class: 'lv-' + lv(k) }, ...left ? [name, ` ${k + 1}`] : [`${k + 1} `, name]));
     }
     g.append(s('text', { x: w / 2, y: hgt / 2 + 4, 'text-anchor': 'middle', class: 'b-pinsname', text: p.t }));
     return g;
   }
   function showPinout() {
     const p = hover && b.parts.get(hover.id); pinout.hidden = !p?.chip; if (pinout.hidden) return;
-    pinout.replaceChildren(h('p', { text: `${p.id}: ${p.t}, ${p.chip.about}. Pin 1 is next to the notch.` }), chipPins(p.id), h('p', { class: 'hint', text: 'Red: high. Grey: low. Yellow: in between. Dashed: nothing holds it. Click the chip to see its gates at work.' }));
+    pinout.replaceChildren(h('p', { text: `${p.id}: ${p.t}, ${p.chip.about}. Pin 1 is next to the notch.` }), chipPins(p.id), h('p', { class: 'hint', text: 'Red: high. Grey: low. Yellow: in between. Dashed: nothing holds it. Click the chip to see its gates at work.' + (p.chip.low.length ? ' A line above a name: this pin does its job when it is low.' : '') }));
     const r = stage.getBoundingClientRect(), x = hover.x - r.left, y = hover.y - r.top, w = pinout.offsetWidth, tall = pinout.offsetHeight;        // beside the pointer, and always inside the bench
     pinout.style.left = clamp(x + 20 + w > r.width ? x - w - 20 : x + 20, 4, Math.max(4, r.width - w - 4)) + 'px'; pinout.style.top = clamp(y - 40, 4, Math.max(4, r.height - tall - 4)) + 'px';
   }
@@ -5458,6 +5764,7 @@ function benchPart(root) {
       : { delete: rub, backspace: rub, enter: corners.length > 2 && t === svg ? () => take(corners) : null, escape: () => { if (corners.length) { corners = []; overlay(); say2('Stopped.'); } else if (first || redLead) { first = redLead = null; gGhost.replaceChildren(); ghosted = ''; overlay(); readings(); say2('Stopped.'); } else if (mode !== 'select') setMode('select'); else select([]); } }[k];
     if (act) { if (ctrl && 'cx'.includes(k) && String(getSelection())) return; e.preventDefault(); return act(); }           // marked text on the page is copied as usual
     if (ctrl || field) return;
+    if (k === '/') { e.preventDefault(); showTab('drawer'); findPart.focus(); return findPart.select(); }
     const more = { r: turnSel, w: () => setMode('wire'), b: () => setMode('box'), v: () => setMode('select'), p: () => setMode('probe'), m: () => setMode('meter'), f: fit, '+': () => zoom(1.25), '=': () => zoom(1.25), '-': () => zoom(0.8), '.': () => { if (!running) stepOnce(); } }[k]; if (more) return more();
     if (k === ' ' && t === svg) { e.preventDefault(); return setRun(!running); }
     const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]; if (!arrow || !main.contains(t)) return;
@@ -5516,6 +5823,8 @@ function benchPart(root) {
       if (it.t === 'wire') props.append(pickColour(it, WIRE, it.color), field('Name', h('input', { type: 'text', value: it.text || '', maxlength: 40, placeholder: 'For example clock', onchange: e => change(id, { text: e.target.value.trim() }) })));
       if (it.t === 'supply') props.append(num(it, 'volts', 'Volts', it.volts ?? 5), button(it.on === false ? 'Switch on' : 'Switch off', () => power(id)));
       if (it.t === 'CLOCK') props.append(num(it, 'hz', 'Swings per second', it.hz || 1));
+      const bytes = c?.bytes && h('textarea', { text: L.dump(it.data, c.bytes), rows: 6, spellcheck: 'false', class: 'b-bytes', placeholder: 'empty: every byte is ff', onchange: e => { try { change(id, { data: L.undump(e.target.value, c.bytes) }); say2(`${id} has new contents.`); } catch (x) { say2(x.message); } } });
+      if (bytes) props.append(field('Contents, in hex: address, then its bytes', bytes));
       if (it.t === 'label') props.append(field('Text', h('input', { type: 'text', value: it.text || '', maxlength: 200, onchange: e => change(id, { text: e.target.value }) })));
       if (it.t === 'switch') props.append(button(it.on ? 'Flip to the left' : 'Flip to the right', () => { flip(id, !itemOf(id).on); inspect(); }));
       if (it.t === 'button') props.append(keep(id, 'Keep pressed'));
@@ -5525,7 +5834,7 @@ function benchPart(root) {
         props.append(button('Take it apart on the bench', () => unpackPart(id)), h('p', { class: 'hint', text: `Inside: ${partsList(it.t)}.` }));
       }
       if (props.firstChild) out.push(props);
-      if (p?.chip) { const gates = h('div', { class: 'b-gates' }); out.push(h('h3', { text: 'Inside, as it is now' }), gates); gatesLive = () => gatesNow(id, gates); gatesNow(id, gates); }
+      if (p?.chip) { const gates = h('div', { class: 'b-gates' }); out.push(h('h3', { text: 'Inside, as it is now' }), gates); gatesLive = () => { gatesNow(id, gates); if (bytes && bytes.value === bytes.defaultValue) bytes.value = bytes.defaultValue = L.dump(itemOf(id)?.data, c.bytes); }; gatesNow(id, gates); }
       if (c?.sheet) out.push(h('p', {}, h('a', { href: c.sheet, target: '_blank', rel: 'noopener', text: `Datasheet of the ${it.t}` })));
       if (c?.note) out.push(h('p', { class: 'hint', text: c.note }));
       out.push(h('div', { class: 'bar' }, explain(() => H.explain(b, id)), edit()), told);
@@ -5538,8 +5847,9 @@ function benchPart(root) {
   }
   function gatesNow(id, into) {
     const p = b.parts.get(id); if (!p?.chip) return;
-    const d = p.chip, side = q => { const l = !p.live ? 'off' : q.ref < 0 ? q.h ? 'high' : 'low' : H.volts(b.V[q.node]); return h('span', { class: 'lv-' + l, text: `${d.pins[q.pin]} ${l}` }); };
-    const rows = p.gates.map((g, k) => { const l = !p.live ? 'off' : g.out === S.OFF ? 'open' : g.out ? 'high' : 'low'; return h('li', {}, ...g.ins.map(side), h('span', { text: ` → ${{ CMP: 'compares', CLOCK: 'swings', TIMER: 'times', DRAIN: 'times' }[g.kind] || g.kind} → ` }), h('span', { class: 'lv-' + l, text: `${d.pins[d.gates[k].out]} ${l === 'open' ? 'lets go' : l}` })); });
+    const d = p.chip, side = q => { const l = !p.live ? 'off' : q.ref < 0 || d.run ? q.h ? 'high' : 'low' : H.volts(b.V[q.node]); return h('span', { class: 'lv-' + l, text: `${d.pins[q.pin]} ${l}` }); };
+    const end = g => { const l = !p.live ? 'off' : g.out === S.OFF ? 'open' : g.out ? 'high' : 'low'; return h('span', { class: 'lv-' + l, text: `${d.pins[g.pin]} ${l === 'open' ? 'lets go' : l}` }); };
+    const rows = (d.run ? p.blocks.map(k => ({ ...k, ins: H.reads(k) })) : p.gates.map(g => ({ kind: g.kind, ins: g.ins, gates: [g] }))).map(k => h('li', {}, ...k.ins.map(side), h('span', { text: ` → ${{ CMP: 'compares', CLOCK: 'swings', TIMER: 'times', DRAIN: 'times' }[k.kind] || k.kind}${d.holds && k.mem ? ` holds ${d.holds(k.mem, k.was, p.item)}` : ''} → ` }), ...k.gates.map(end)));
     into.replaceChildren(chipPins(id, true), h('p', { text: p.live ? `Supply ${H.volts(p.v)}.` : 'No working supply: nothing happens inside.' }), h('ol', { class: 'b-gatelist' }, rows));
   }
   // First a hint, and the cause only when asked again. Then the next finding.
@@ -5563,8 +5873,8 @@ function benchPart(root) {
 
   /* ---------- The drawer ---------- */
   const DRAWER = [
-    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
-    ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
+    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
+    ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
     ['Parts', [...[220, 330, 1000, 4700, 10000, 68000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
       ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],
     ['Probes', Object.keys(MODULES).filter(n => /^Probe|TestPoints/.test(n)).map(n => [`${n}: ${MODULES[n].about}`, n, {}])],
@@ -5605,15 +5915,21 @@ function benchPart(root) {
     peek.style.left = Math.max(8, beside) + 'px'; peek.style.top = clamp(beside >= 8 ? by.getBoundingClientRect().top - tall / 2 : by.getBoundingClientRect().bottom + 8, 8, Math.max(8, innerHeight - tall - 8)) + 'px';
   }
   const hidePeek = () => { peek.hidden = true; };
+  // Other words that people use for these. A chip is also found by its number without letters: 7404, 555.
+  const ALSO = { board: 'bread board', supply: 'power battery', CLOCK: 'oscillator', cap: 'uf', pot: 'variable resistor knob', switch: 'toggle', button: 'push tact', label: 'text note', led: 'light lamp',
+    '28C16': 'rom', '74HC595': 'serial', '74LS04': 'inverters', '74LS107': 'latch', '74LS76': 'latch', '74LS138': 'demultiplexer', '74LS139': 'demultiplexer', '74LS157': 'multiplexer mux', '74LS173': 'latch flip-flops', '74LS273': 'latch flip-flops', '74LS245': 'transceiver buffer', '74LS283': 'sum' };
+  const words = ([text, t, more]) => [text, t, ALSO[t] || '', CHIPS[t] ? 'ic ' + t.replace(/[A-Z]+/g, '') : '', more.ohm || ''].join(' ');
+  let findPart = null;
   function drawerPane() {
-    const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
+    const find = findPart = h('input', { type: 'search', placeholder: 'Search chips and parts: NAND, 7404, 10k, red LED', 'aria-label': 'Search the drawer', title: 'Press / to come here, Enter to take the first one' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
     const fill = () => {
-      const q = find.value.trim().toLowerCase(), groups = DRAWER.map(([name, all]) => [name, all.filter(([text, t]) => !q || (text + ' ' + t).toLowerCase().includes(q))]).filter(g => g[1].length);
+      const groups = DRAWER.map(([name, all]) => [name, all.filter(e => H.finds(find.value, words(e)))]).filter(g => g[1].length);
       list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }, { onpointerenter: e => { if (e.pointerType === 'mouse') showPeek(t, e.currentTarget); }, onpointerleave: hidePeek, onfocus: e => { if (e.target.matches(':focus-visible')) showPeek(t, e.target); }, onblur: hidePeek }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
-      if (q) list.after(mine); else list.before(mine);                          // what you search for stands right below the search box
+      if (find.value.trim()) list.after(mine); else list.before(mine);          // what you search for stands right below the search box
     };
     find.addEventListener('input', fill); fill();
-    panes.drawer.replaceChildren(h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), find, mine, list); minePane();
+    find.addEventListener('keydown', e => { if (e.key === 'Enter' && find.value.trim()) list.querySelector('button')?.click(); });
+    panes.drawer.replaceChildren(find, h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), mine, list); minePane(); fill();
   }
 
   /* ---------- Projects: autosave, export, import ----------
@@ -5725,7 +6041,7 @@ function benchPart(root) {
       const result = h('div', { class: 'b-result', role: 'status' });
       const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); result.scrollIntoView({ block: 'start' }); }, 20); };
       // The parts of this build, taken from its finished circuit, so nobody has to change to the drawer
-      const need = L.lay(H.parse(g.finished)), parts = DRAWER.flatMap(d => d[1]).filter(([, t, more]) => need.some(i => i.t === t && ['n', 'ohm', 'color', 'uf'].every(key => !(key in more) || i[key] === more[key])));
+      const need = L.lay(H.parse(g.finished)), parts = DRAWER.flatMap(d => d[1]).filter(([, t, more]) => need.some(i => i.t === t && ['n', 'rail', 'ohm', 'color', 'uf'].every(key => !(key in more) || i[key] === more[key])));
       return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: `${k + 1}. ${g.title}` }), h('span', { text: ' ' + g.goal })), h('p', { text: g.idea }),
         h('div', { class: 'b-entries' }, parts.map(([text, t, more]) => button(text, () => setMode('place', { name: text, t, more }))), button('Wire', () => setMode('wire'))),
         h('ol', {}, g.steps.map(t => h('li', { text: t }))),

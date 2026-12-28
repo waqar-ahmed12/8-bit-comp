@@ -6,7 +6,7 @@ const { Bench, CHIPS, MODULES, legs, turn, curve, LED, OFF } = S;
 /* ---------- A circuit as text ----------
    One part per line. "c12" is row c, column 12. T+ T- B+ B- are the rails at the top and at the bottom. "B2.c12" is on board B2.
      supply V1 5            its terminals are V1+ and V1-
-     74LS32 U1 f10          pin 1 in f10; add "turned" for the wrong way round
+     74LS32 U1 f10          pin 1 in f10; add "turned" for the wrong way round. A 28C16 is wider: pin 1 in g10
      led D1 red c20 c21     long leg, short leg
      resistor R1 220 a20 T+21
      switch S1 a30 off      left leg in a30, the middle leg next to it
@@ -38,7 +38,7 @@ function parse(text) {
     else if (t === 'diode') items.push({ id, t, p: [spot(a[0]), spot(a[1])] });
     else if (t === 'pot') { const [x, y] = spot(a[1]); items.push({ id, t, x, y, r: 0, ohm: +a[0], turn: +(a[2] ?? 0.5) }); }
     else if (MODULES[t]) items.push({ id, t, x: +a[0], y: +a[1], r: 0 });
-    else { const [x, y] = spot(a[0]), turned = a.includes('turned'); items.push({ id, t, x: turned ? x + CHIPS[t].pins.length / 2 - 1 : x, y: turned ? y - 3 : y, r: a.includes('quarter') ? 1 : turned ? 2 : 0, ...(t === 'CLOCK' ? { hz: +a[1] || 1 } : CHIPS[t] ? {} : { on: a.includes('on') }) }); }
+    else { const [x, y] = spot(a[0]), turned = a.includes('turned'); items.push({ id, t, x: turned ? x + CHIPS[t].pins.length / 2 - 1 : x, y: turned ? y - CHIPS[t].deep : y, r: a.includes('quarter') ? 1 : turned ? 2 : 0, ...(t === 'CLOCK' ? { hz: +a[1] || 1 } : CHIPS[t] ? {} : { on: a.includes('on') }) }); }
   }
   return items;
 }
@@ -122,10 +122,13 @@ function through(b, n, held) {
   return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
 }
 
+// What a block reads: a pin that works both ways does not count while the block itself drives it
+const reads = k => k.ins.filter(q => !k.gates.some(g => g.pin === q.pin && g.next !== OFF));
+
 /* ---------- Explain what is happening here ---------- */
 function explainNet(b, n, pre = '') {
   if (n === undefined) return ['Nothing is plugged in here, so nothing happens. The five holes of this row are joined inside the board. The two rows on both sides of the gap are not.'];
-  const held = reach(b), r = look(b, n, held), out = [], others = [...new Set(r.all.filter(m => inside(m.id, pre)).map(m => leg(m.p, m.leg)))], logic = r.ins.filter(q => q.part.live && q.ref < 0), post = b.places.get(pre).posts;
+  const held = reach(b), r = look(b, n, held), out = [], others = [...new Set(r.all.filter(m => inside(m.id, pre)).map(m => leg(m.p, m.leg)))], logic = r.ins.filter(q => q.part.live && q.node === n && (q.ref < 0 || q.part.chip.run)), off = r.outs.filter(g => g.part.live && !g.open && g.out === OFF), post = b.places.get(pre).posts;
   if (pre) for (const [at, key] of [...post].concat(MODULES[b.parts.get(pre.slice(0, -1)).t].posts.map(q => [q[3] + ',' + q[4], q[0]]))) { const [x, y] = at.split(',').map(Number); if (!post.has(at) && b.net(x, y, b.places.get(pre)) === n) others.push(`the terminal ${key.replace('-', '−')} outside`); }
   out.push(others.length ? `Joined here: ${list(others.length > 8 ? [...others.slice(0, 7), `${others.length - 7} more legs`] : others)}.` : 'Only wires are plugged in here, no part.');
   const heat = g => Math.abs(g.out ? g.hi.f(b.V[g.hi.a] - b.V[g.hi.b], g.hi) : g.lo.f(b.V[g.lo.a] - b.V[g.lo.b], g.lo));
@@ -137,7 +140,7 @@ function explainNet(b, n, pre = '') {
   else if (r.kind === 'output') { const g = [...r.up, ...r.down][0], i = heat(g); out.push(`${pinOf(g).replace('the', 'The')} holds it ${word(g.out)}: ${volts(r.v)}.` + (i > 1e-4 ? ` ${amps(i)} flow ${g.out ? 'out of' : 'into'} the pin.` : '')); const s = g.part.family.sink; if (!g.out && i > s[0]) out.push(`That is more than the ${s[1]} mA the datasheet promises for a low output.`); }
   else if (r.kind === 'held') out.push(`${through(b, n, held)} It is at ${volts(r.v)}.`);
   else if (r.outs.some(g => g.open && g.part.live)) out.push(`${pinOf(r.outs.find(g => g.open)).replace('the', 'The')} can only pull down, and it has let go. Nothing pulls this point up: a resistor of about 4.7 kΩ to + is missing.`);
-  else out.push(logic.length ? `Nothing holds this point: it floats. The open input lets a tiny current out, which lifts it to about ${volts(r.v)}. The chip reads that as high most of the time, but noise can make it read low for a moment.` : 'Nothing gives this point a voltage: it floats.');
+  else out.push((off.length ? `${list(off.map(pinOf)).replace('the', 'The')} ${off.length > 1 ? 'have' : 'has'} let go. ` : '') + (logic.some(q => q.ref < 0) ? `Nothing holds this point: it floats. The open input lets a tiny current out, which lifts it to about ${volts(r.v)}. The chip reads that as high most of the time, but noise can make it read low for a moment.` : 'Nothing gives this point a voltage: it floats.'));
   if (r.level === 'between' && r.kind !== 'float') out.push(`${volts(r.v)} is neither a proper low (below 0.8 V) nor a proper high (above 2 V). Each input decides for itself.`);
   const ins = logic;
   if (ins.length) out.push(`${ins.length === 1 ? 'The input' : 'The inputs'} ${list(ins.slice(0, 6).map(q => `${q.part.chip.pins[q.pin]} of {${q.part.id}}`))} ${ins.length === 1 ? 'reads' : 'read'} ${ins.every(q => q.h) ? 'high' : ins.some(q => q.h) ? 'it differently' : 'low'}.`);
@@ -171,6 +174,11 @@ function explain(b, id) {
       const [end, start, reset] = p.gates[0].ins, top = b.V[end.gnd] - down, does = p.gates[0].next ? 'OUT is high and DISCH lets go' : 'OUT is low and DISCH pulls low';
       out.push(`Its two limits are ${volts(top / 2)} for TRIG and ${volts(top)} for THRES: one third and two thirds of the supply, unless CONT is wired to something.`, `TRIG is at ${volts(b.V[start.node] - down)}, THRES at ${volts(b.V[end.node] - down)}.`);
       out.push(!reset.h ? `RESET is low${held[reset.node] ? '' : ' (open)'}, so ${does}, whatever the other pins say.` : !start.h ? `TRIG is below its limit. That starts the timer: ${does}.${end.h ? ' THRES is above its limit as well, but TRIG counts more.' : ''}` : end.h ? `THRES is above its limit. That ends it: ${does}.` : `Neither limit is reached, so the chip keeps what it did last: ${does}.`);
+    } else if (p.live && d.run) {
+      const used = p.blocks.filter(k => k.gates.some(g => b.on[g.node].length > 1)), name = q => d.pins[q.pin] + (held[q.node] ? '' : ' (open)'), are = (l, what) => l.length ? [`${list(l)} ${l.length > 1 ? 'are' : 'is'} ${what}`] : [];
+      const go = (k, out, one, more) => { const l = k.gates.filter(g => g.next === out).map(g => d.pins[g.pin]); return l.length ? [`${list(l)} ${l.length > 1 ? more : one}`] : []; };
+      for (const k of used) out.push(`${[...are(reads(k).filter(q => q.h).map(name), 'high'), ...are(reads(k).filter(q => !q.h).map(name), 'low')].join('. ')}.${d.holds ? ` It holds ${d.holds(k.mem, k.was, it)}.` : ''} So ${list([...go(k, 1, 'goes high', 'go high'), ...go(k, 0, 'goes low', 'go low'), ...go(k, OFF, 'lets go', 'let go')])}.`);
+      if (used.length < p.blocks.length) out.push(used.length ? `${p.blocks.length - used.length} of its ${p.blocks.length} parts ${p.blocks.length - used.length === 1 ? 'is' : 'are'} not used.` : 'None of its outputs is wired to anything yet.');
     } else if (p.live) {
       const used = p.gates.filter(g => b.on[g.node].length > 1 || g.ins.some(q => b.on[q.node].length > 1));
       for (const g of used) out.push(`${list(g.ins.map(q => `${d.pins[q.pin]} is ${word(q.h)}${held[q.node] ? '' : ' (open)'}`))}, so ${d.pins[d.gates[p.gates.indexOf(g)].out]} goes ${word(g.next)}. ${GATE[g.kind](g.next)}.`);
@@ -190,6 +198,22 @@ function explain(b, id) {
   return [i > 3e-5 ? `It is lit: ${amps(i)} flow from the long to the short leg, and it keeps ${volts(across)}.` + (i > 0.03 ? ' That is more than the 30 mA it can stand. It needs a resistor in its path.' : i < 1e-3 ? ' That is very little, so it is hard to see.' : '')
     : across < -1 ? `It is dark because it is the wrong way round: the long leg is at ${volts(v(0))}, the short leg at ${volts(v(1))}. Current only goes from the long to the short leg.`
       : `It is dark: there are only ${volts(across)} across it. A ${it.color || 'red'} LED needs about ${LED[it.color || 'red'][0].toFixed(1)} V.`, ...warm];
+}
+
+// Can this open input of a block ever change what the block does? With LOAD wired to +, for example, the counter 74LS161 never looks at A to D.
+// What is wired straight to + or − stays as it is. All the rest is tried at random, once with this input at rest and once with it moving.
+function matters(b, k, q, held) {
+  const d = k.part.chip, rnd = S.random(1); if (d.bytes) return true;
+  const fixed = k.ins.map(i => i !== q && ['plus', 'ground'].includes(look(b, i.node, held).kind));
+  for (let n = 0; n < 300; n++) {
+    const mem = JSON.stringify(d.start ? d.start(rnd) : {}), two = [0, 1].map(moves => ({ moves, mem: JSON.parse(mem), was: null }));
+    for (let step = 0; step < 4; step++) {
+      const levels = k.ins.map((i, j) => fixed[j] ? i.h : +(rnd() < 0.5));
+      const [x, y] = two.map(t => { const l = levels.map((h, j) => k.ins[j] === q && !t.moves ? 1 : h), out = d.run(l, t.was || l, t.mem, {}); t.was = l; return out.map(o => o == null ? OFF : +!!o).join(''); });
+      if (x !== y) return true;
+    }
+  }
+  return false;
 }
 
 /* ---------- Why isn't it working? ----------
@@ -248,7 +272,7 @@ function why(b, { paused } = {}) {
     const by = b.els.find(e => e.f === curve.contact && (e.a === g.node || e.b === g.node) && ['plus', 'ground'].includes(look(b, e.a === g.node ? e.b : e.a, held).kind));
     if (by) find('Is a switch or a button wired to an output? Check the pins in the pinout.', `{${by.own.id}} is wired to ${pin(p, outPin(g))}. That pin is an output: it sets its own level and fights against the switch.`, by.own.id, p.id, wiresAt(key));
     else if (r.kind === 'fight') find(r.up.length && r.down.length ? 'Does any wire join two outputs?' : 'Is an output wired to something that never gives way?', explainNet(b, g.node)[1], at);
-    else if (r.outs.filter(o => !o.open).length > 1) find('Does any wire join two outputs?', `${list(r.outs.map(pinOf))} are joined. That only works as long as they agree.`.replace(/^the/, 'The'), at);
+    else if ([...r.up, ...r.down].filter(o => !o.open).length > 1) find('Does any wire join two outputs?', `${list([...r.up, ...r.down].map(pinOf))} are joined. That only works as long as they agree.`.replace(/^the/, 'The'), at);
     else if (r.kind === 'output') {
       const e = g.out === OFF ? null : g.out ? g.hi : g.lo, i = e ? e.f(b.V[e.a] - b.V[e.b], e) : 0;
       if (g.out === 1 && r.v < 2.4 && p.v > 4.5) find('How much current does each output have to give?', `${pinOf(g).replace('the', 'The')} has to give ${amps(i)}. That drags its high level down to ${volts(r.v)}. Put a larger resistor in the path.`, p.id, r.all.filter(m => !m.p.chip).map(m => m.p.id));
@@ -271,11 +295,12 @@ function why(b, { paused } = {}) {
   const told = new Set(), inputsAt = n => b.inputs.filter(q => q.node === n && q.part.live);
   for (const p of parts) if (p.t === 'switch' && !odd.has(p.id) && inputsAt(p.n[1]).length) spots(p.item).forEach((k, i) => { if (i !== 1 && alone(k, p.id)) { told.add(p.id); find('What does each switch connect to, in both positions?', `The ${i ? 'right' : 'left'} leg of {${p.id}} is not connected. In that position the input floats and usually reads high. Wire that leg to ${i ? '+' : '−'}.`, p.id); } });
   for (const p of chips) if (p.live) for (const g of p.gates) {
-    if (b.on[g.node].length < 2 && !g.ins.some(q => b.on[q.node].length > 1)) continue;                        // a gate that nobody uses
+    if (b.on[g.node].length < 2 && (g.block || !g.ins.some(q => b.on[q.node].length > 1))) continue;           // a gate that nobody uses
     for (const q of g.ins) {
-      if (told.has(q)) continue; told.add(q);
+      if (told.has(q) || g.block && p.gates.some(o => o.node === q.node) && g.block.gates.every(o => o.next === OFF)) continue; told.add(q);     // a pin for both directions: open while the chip is switched off is as it should be
       const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch');
       if (by && told.has(by.p.id)) continue;
+      if (r.kind === 'float' && g.block && !q.gates.some(o => matters(b, o.block, q, held))) continue;
       if (r.kind === 'float' && r.outs.some(o => o.open)) find('Can every output push its wire up?', explainNet(b, q.node).find(s => s.includes('can only pull down')) || '', p.id, r.outs.map(o => o.part.id));
       else if (r.kind === 'float' && q.ref >= 0) find('Is every input that matters connected?', by?.p.t === 'button' ? `Input ${pin(p, q.pin)} is open while the button {${by.p.id}} is not pressed, so it drifts. Add a resistor of about 10 kΩ from this row to +.` : `Input ${pin(p, q.pin)} is not connected to anything that holds it, so it drifts.`, p.id, by ? by.p.id : []);
       else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
@@ -517,6 +542,14 @@ function wired(t) {
     'wire e11 g6 blue', 'wire e16 g5 green', 'resistor R1 330 h3 h14', 'led D1 red g16 g14', 'wire j16 B+16 red');
   if (t === 'NE555') return GUIDES.find(g => g.id === 'pulse').finished;
   if (t === 'CLOCK') return on(...both, 'CLOCK K1 b3 1', 'wire a3 T+3 red', 'wire a5 T-5 black', 'wire e4 g4 blue', ...out(4));
+  if (CHIPS[t]) {                                               // any other chip: where its supply goes
+    const pins = CHIPS[t].pins, power = (name, sign) => {
+      const k = pins.indexOf(name), low = k < pins.length / 2, col = 2 + (low ? k : pins.length - 1 - k), rail = (low ? 'B' : 'T') + sign;
+      const hole = [col, col - 1, col + 1, col - 2, col + 2].find(c => S.strip({ x: 0, y: 0, n: 20, r: 0 }, c - 1, ROW[rail]));
+      return `wire ${low ? 'j' : 'a'}${col} ${rail}${hole} ${sign === '+' ? 'red' : 'black'}`;
+    };
+    return on(...both, `${t} U1 f2`, power('VCC', '+'), power('GND', '-'));
+  }
   return {
     board: on(...both), supply: on(...both),
     wire: on('wire a4 a12 blue', 'wire e12 f12 green'),
@@ -530,6 +563,14 @@ function wired(t) {
   }[t];
 }
 
-return { wired, parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
+/* The search in the drawer: every word must be there, in any order. A word counts from its beginning ("or" is not in "resistor").
+   With a digit in it, it counts anywhere and without spaces: 189, ls32, 10k, 0.1uf. */
+const plainText = t => t.toLowerCase().replace(/[µμ]/g, 'u').replace(/[ωΩ]/g, 'ohm').replace(/(\d),(?=\d)/g, '$1');
+function finds(query, text) {
+  const all = plainText(text), words = all.split(/[^a-z0-9.+]+/), tight = all.replace(/[\s-]/g, '');
+  const whole = plainText(query).replace(/[\s-]/g, ''); if (/\d/.test(whole) && tight.includes(whole)) return true;       // "LS 04"
+  return plainText(query).split(/[^a-z0-9.+]+/).filter(Boolean).every(q => /\d/.test(q) ? tight.includes(q) : words.some(w => w.startsWith(q)));
+}
+return { wired, finds, reads, parse, lab, gauge, volts, amps, ohms, watts, list, leg, look, loose, reach, home, inside, explain, explainNet, why, GUIDES, NAME, word };
 })(BenchSim);
 if (typeof module !== 'undefined') module.exports = BenchHelp;

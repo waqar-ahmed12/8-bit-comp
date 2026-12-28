@@ -86,12 +86,17 @@
         <li>Switches and buttons bounce: the contact opens and closes a few times before it rests. How long is random: 1.5 milliseconds on average, 6.2 at most.</li>
         <li>Wires and board contacts have no resistance, length or delay. The legs of a resistor or an LED reach as far as you pull them. There is no inductance and no crosstalk between wires. Real chips also want a small capacitor beside them against short dips in the supply. Here nothing dips, so nothing goes wrong without it.</li>
         <li>The NE555 stops below 4 V here. The datasheet promises only that it works from 4.5 V. Its sudden bite of current from the supply at each switch is left out, and so is the small capacitor that real circuits often have at CONT against it.</li>
+        <li>Chips with a memory do not mind data that changes just before the clock. Real ones want it to be still for about 20 nanoseconds. Data that changes in the same instant as the clock counts as not yet changed here.</li>
+        <li>Each chip has one delay for going high and one for going low, whichever input was the reason. In the datasheets some ways through a chip are faster than others.</li>
+        <li>The EEPROM 28C16 stores a byte at once. The real one is busy for up to a millisecond, and it wants a write pulse of 100 to 1,000 nanoseconds. Its typical delay and its supply current are assumed, because the datasheet gives only the largest values. You can also type its bytes in, which in real life takes a programmer.</li>
+        <li>An open input of the two CMOS chips, 28C16 and 74HC595, drifts slowly to one side here. On a real one nobody can say what it reads.</li>
+        <li>The 74LS189 follows the datasheet of its faster relative, the 74F189, the one that Ben Eater links to.</li>
         <li>Capacitors are ideal, except that a large one leaks when its + leg is the wrong way round.</li>
         <li>The supply holds its voltage up to 2 A, then gives no more.</li>
         <li>The meter is a real part, too: 10 MΩ when it measures volts, half an ohm when it measures current. It measures ohms with 2.5 V behind 2.5 kΩ. With the supply on, that reading is wrong, as it would be on a real meter.</li>
         <li>The Probe tool above the bench reads the simulation directly and never disturbs anything. The probes in the probe workshop are real circuits: they draw current and can change what they touch.</li>
         <li>When your computer cannot keep up, bench time runs slower than you chose, and the page says so. Probe versions 5 and 6 on the fast clock are such a case.</li>
-        <li>Not there yet: the other chips, your own chips, a logic analyser, guided builds after the fifth, finished circuits to copy, a 3D view of the bench, and parts 3 to 5 of the probe.</li>
+        <li>The drawer has every chip of Ben Eater's 8-bit computer. Not there yet: his 7-segment displays, more chips, your own chips, a logic analyser, guided builds after the fifth, finished circuits to copy, a 3D view of the bench, and parts 3 to 5 of the probe.</li>
       </ul>
 
       <h2 id="n-choices">Choices and assumptions</h2>
@@ -101,7 +106,7 @@
         <li><b>Flags.</b> Only ADD and SUB change them. After SUB, carry 1 means that A was not smaller.</li>
         <li><b>Assumed for the radio.</b> Both devices send with 0 dBm (1 milliwatt), the router with 20 dBm (100 milliwatts). The receiver adds 6 dB of noise, which gives −108 dBm in 1 MHz. The two devices meet every 30 milliseconds. A connection counts as lost after 1 second of silence. The name "8BIT" and the handle number 16 are made up.</li>
         <li><b>Assumed for distance.</b> The ITU formula with the value for offices (30). The document gives it for 1.8 to 2 GHz; here it is used at 2.4 GHz.</li>
-        <li><b>Open bench, chip outputs.</b> High: 3.65 V behind 100 Ω, about 36 mA when shorted. With nothing on it, it reads 3.77 V. Low: 0.15 V behind 25 Ω, so 0.25 V at 4 mA and 0.35 V at 8 mA. After the SN74LS00 datasheet and TI's "Designing With Logic".</li>
+        <li><b>Open bench, chip outputs.</b> High: 3.65 V behind 100 Ω, about 36 mA when shorted. With nothing on it, it reads 3.77 V. Low: 0.15 V behind 25 Ω, so 0.25 V at 4 mA and 0.35 V at 8 mA. After the SN74LS00 datasheet and TI's "Designing With Logic". The bus chips 74LS173, 189 and 245 are about three times as strong, after the SN74LS245 datasheet.</li>
         <li><b>Open bench, chip inputs.</b> 20 kΩ to VCC behind a diode, switching at about 1.1 V. So an open input rests at about 1.3 V and reads high most of the time. Chips start to work at 3.5 V.</li>
         <li><b>Open bench, other parts.</b> Red LED 1.9 V at 10 mA (Kingbright WP7113ID). Resistors take 1/4 W (Yageo CFR). Bounce after the measurements of Jack Ganssle; Omron promises at most 5 milliseconds for its B3F buttons. 1N4148 diode 0.62 to 0.72 V at 5 mA (Vishay). LM339 comparator: 25 nA out of each input, 2 mV offset, 300 ns, output only pulls down (onsemi LM339/D).</li>
         <li><b>Open bench, assumed.</b> What happens above the datasheet limits, the temperatures for smoke and death, the noise on open inputs, the spread between chips, and the voltages of yellow, green, blue and white LEDs.</li>

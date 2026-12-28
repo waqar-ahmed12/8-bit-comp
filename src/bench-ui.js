@@ -128,15 +128,20 @@ function benchPart(root) {
   const draw = new Map();          // id -> that, with the item it shows
   const holeCache = new Map();
   function holesOf(bd) {
-    if (holeCache.has(bd.n)) return holeCache.get(bd.n);
+    const size = bd.n + (bd.rail ? 'rail' : ''); if (holeCache.has(size)) return holeCache.get(size);
     let d = ''; const at = { ...bd, x: 0, y: 0, r: 0 };
     for (let c = 0; c < bd.n; c++) for (let q = 0; q < 20; q++) if (S.strip(at, c, q)) d += `M${c - 0.17} ${q - 0.17}h.34v.34h-.34z`;
-    holeCache.set(bd.n, d); return d;
+    holeCache.set(size, d); return d;
   }
   const shell = (it, name, turned) => s('g', { 'data-id': it.id, class: 'b-item k-' + name, transform: turned ? `translate(${it.x} ${it.y}) rotate(${90 * (it.r || 0)})` : undefined });
   const text = (x, y, name, t, more) => s('text', { x, y, class: name, text: t, ...more });
   function drawBoard(it) {
     const n = it.n, g = shell(it, 'board', true), labels = s('g', { class: 'b-boardtext' });
+    if (it.rail) {                                                    // a power rail on its own, as pulled off a breadboard
+      g.append(s('rect', { x: -1, y: -1, width: n + 1, height: 3, rx: 0.3, class: 'b-boardface' }), s('line', { x1: 0, x2: n - 1, y1: -0.55, y2: -0.55, class: 'b-rail plus' }), s('line', { x1: 0, x2: n - 1, y1: 1.55, y2: 1.55, class: 'b-rail minus' }));
+      for (const [y, t] of [[0, '+'], [1, '−']]) for (const x of [-0.6, n - 0.42]) labels.append(text(x, y + 0.22, '', t));
+      g.append(s('path', { d: holesOf(it), class: 'b-holes' }), labels); return { g };
+    }
     g.append(s('rect', { x: -1, y: -1, width: n + 1, height: 21, rx: 0.5, class: 'b-boardface' }), s('rect', { x: -1, y: 9.25, width: n + 1, height: 0.5, class: 'b-gap' }));
     for (const [y, c] of [[-0.55, 'plus'], [1.55, 'minus'], [17.45, 'plus'], [19.55, 'minus']]) g.append(s('line', { x1: 0, x2: n - 1, y1: y, y2: y, class: 'b-rail ' + c }));
     for (let c = 0; c < n; c++) if (!c || c % 5 === 4) for (const y of [3.15, 16.55]) labels.append(text(c, y, '', c + 1));
@@ -182,10 +187,11 @@ function benchPart(root) {
   function drawPart(it) {
     const c = CHIPS[it.t], m = MODULES[it.t], g = shell(it, c ? 'chip' : m ? 'module' : it.t, true), [l, t, r, d] = L.frame(it), live = { g }, pins = S.shape(it.t), rect = (name, rx) => s('rect', { x: l, y: t, width: r - l, height: d - t, rx, class: name });
     if (c && !c.row) {
-      g.append(rect('b-chip', 0.12), s('path', { d: `M${l} -1.85a0.35 0.35 0 0 1 0 0.7`, class: 'b-notch' }), s('circle', { cx: 0, cy: -0.85, r: 0.13, class: 'b-dot' }), text((l + r) / 2, -1.45, 'b-chipname', it.t), text((l + r) / 2, -0.85, 'b-chipid', it.id));
-      for (const [x, y] of pins) g.append(s('rect', { x: x - 0.16, y: y === 0 ? -0.35 : -2.95, width: 0.32, height: 0.3, class: 'b-pin' }));
-      pins.forEach(([x, y], k) => g.append(text(x, y === 0 ? -0.42 : -2.25, 'b-pinnum', k + 1)));
-      live.power = s('circle', { cx: r - 0.45, cy: -1.5, r: 0.28, class: 'b-power' }); g.append(s('g', {}, s('title', { text: 'Power light: green when the chip has its supply, red when it has none' }), live.power));
+      const mid = -c.deep / 2;
+      g.append(rect('b-chip', 0.12), s('path', { d: `M${l} ${mid - 0.35}a0.35 0.35 0 0 1 0 0.7`, class: 'b-notch' }), s('circle', { cx: 0, cy: -0.85, r: 0.13, class: 'b-dot' }), text((l + r) / 2, mid + 0.2, 'b-chipname', it.t), text((l + r) / 2, mid + 0.95, 'b-chipid', it.id));
+      for (const [x, y] of pins) g.append(s('rect', { x: x - 0.16, y: y === 0 ? -0.35 : 0.05 - c.deep, width: 0.32, height: 0.3, class: 'b-pin' }));
+      pins.forEach(([x, y], k) => g.append(text(x, y === 0 ? -0.42 : 0.75 - c.deep, 'b-pinnum', k + 1)));
+      live.power = s('circle', { cx: r - 0.45, cy: mid, r: 0.28, class: 'b-power' }); g.append(s('g', {}, s('title', { text: 'Power light: green when the chip has its supply, red when it has none' }), live.power));
     } else if (c) {
       g.append(rect('b-module-board', 0.15), text((l + r) / 2, -0.15, 'b-chipid', `${it.id} ${it.hz || 1} Hz`), ...pins.map(([x]) => s('circle', { cx: x, cy: 0.35, r: 0.15, class: 'b-pin' })));
     } else if (m) {
@@ -511,15 +517,15 @@ function benchPart(root) {
     g.append(s('rect', { x: w / 2 - 34, y: 4, width: 68, height: hgt - 8, rx: 4, class: 'b-pinsbody' }), s('path', { d: `M${w / 2 - 8} 4a8 8 0 0 0 16 0`, class: 'b-pinsnotch' }));
     if (c.row) { c.pins.forEach((name, k) => g.append(s('text', { x: w / 2, y: 22 + k * rowH, 'text-anchor': 'middle', class: 'lv-' + lv(k), text: `${k + 1} ${name}` }))); return g; }
     for (let k = 0; k < n; k++) {
-      const left = k < half, row = left ? k : n - 1 - k, y = 22 + row * rowH, name = c.pins[k];
-      g.append(s('text', { x: left ? w / 2 - 40 : w / 2 + 40, y, 'text-anchor': left ? 'end' : 'start', class: 'lv-' + lv(k), text: left ? `${name} ${k + 1}` : `${k + 1} ${name}` }));
+      const left = k < half, row = left ? k : n - 1 - k, y = 22 + row * rowH, name = s('tspan', { class: c.low.includes(k) ? 'b-low' : '', text: c.pins[k] });
+      g.append(s('text', { x: left ? w / 2 - 40 : w / 2 + 40, y, 'text-anchor': left ? 'end' : 'start', class: 'lv-' + lv(k) }, ...left ? [name, ` ${k + 1}`] : [`${k + 1} `, name]));
     }
     g.append(s('text', { x: w / 2, y: hgt / 2 + 4, 'text-anchor': 'middle', class: 'b-pinsname', text: p.t }));
     return g;
   }
   function showPinout() {
     const p = hover && b.parts.get(hover.id); pinout.hidden = !p?.chip; if (pinout.hidden) return;
-    pinout.replaceChildren(h('p', { text: `${p.id}: ${p.t}, ${p.chip.about}. Pin 1 is next to the notch.` }), chipPins(p.id), h('p', { class: 'hint', text: 'Red: high. Grey: low. Yellow: in between. Dashed: nothing holds it. Click the chip to see its gates at work.' }));
+    pinout.replaceChildren(h('p', { text: `${p.id}: ${p.t}, ${p.chip.about}. Pin 1 is next to the notch.` }), chipPins(p.id), h('p', { class: 'hint', text: 'Red: high. Grey: low. Yellow: in between. Dashed: nothing holds it. Click the chip to see its gates at work.' + (p.chip.low.length ? ' A line above a name: this pin does its job when it is low.' : '') }));
     const r = stage.getBoundingClientRect(), x = hover.x - r.left, y = hover.y - r.top, w = pinout.offsetWidth, tall = pinout.offsetHeight;        // beside the pointer, and always inside the bench
     pinout.style.left = clamp(x + 20 + w > r.width ? x - w - 20 : x + 20, 4, Math.max(4, r.width - w - 4)) + 'px'; pinout.style.top = clamp(y - 40, 4, Math.max(4, r.height - tall - 4)) + 'px';
   }
@@ -606,6 +612,7 @@ function benchPart(root) {
       : { delete: rub, backspace: rub, enter: corners.length > 2 && t === svg ? () => take(corners) : null, escape: () => { if (corners.length) { corners = []; overlay(); say2('Stopped.'); } else if (first || redLead) { first = redLead = null; gGhost.replaceChildren(); ghosted = ''; overlay(); readings(); say2('Stopped.'); } else if (mode !== 'select') setMode('select'); else select([]); } }[k];
     if (act) { if (ctrl && 'cx'.includes(k) && String(getSelection())) return; e.preventDefault(); return act(); }           // marked text on the page is copied as usual
     if (ctrl || field) return;
+    if (k === '/') { e.preventDefault(); showTab('drawer'); findPart.focus(); return findPart.select(); }
     const more = { r: turnSel, w: () => setMode('wire'), b: () => setMode('box'), v: () => setMode('select'), p: () => setMode('probe'), m: () => setMode('meter'), f: fit, '+': () => zoom(1.25), '=': () => zoom(1.25), '-': () => zoom(0.8), '.': () => { if (!running) stepOnce(); } }[k]; if (more) return more();
     if (k === ' ' && t === svg) { e.preventDefault(); return setRun(!running); }
     const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]; if (!arrow || !main.contains(t)) return;
@@ -664,6 +671,8 @@ function benchPart(root) {
       if (it.t === 'wire') props.append(pickColour(it, WIRE, it.color), field('Name', h('input', { type: 'text', value: it.text || '', maxlength: 40, placeholder: 'For example clock', onchange: e => change(id, { text: e.target.value.trim() }) })));
       if (it.t === 'supply') props.append(num(it, 'volts', 'Volts', it.volts ?? 5), button(it.on === false ? 'Switch on' : 'Switch off', () => power(id)));
       if (it.t === 'CLOCK') props.append(num(it, 'hz', 'Swings per second', it.hz || 1));
+      const bytes = c?.bytes && h('textarea', { text: L.dump(it.data, c.bytes), rows: 6, spellcheck: 'false', class: 'b-bytes', placeholder: 'empty: every byte is ff', onchange: e => { try { change(id, { data: L.undump(e.target.value, c.bytes) }); say2(`${id} has new contents.`); } catch (x) { say2(x.message); } } });
+      if (bytes) props.append(field('Contents, in hex: address, then its bytes', bytes));
       if (it.t === 'label') props.append(field('Text', h('input', { type: 'text', value: it.text || '', maxlength: 200, onchange: e => change(id, { text: e.target.value }) })));
       if (it.t === 'switch') props.append(button(it.on ? 'Flip to the left' : 'Flip to the right', () => { flip(id, !itemOf(id).on); inspect(); }));
       if (it.t === 'button') props.append(keep(id, 'Keep pressed'));
@@ -673,7 +682,7 @@ function benchPart(root) {
         props.append(button('Take it apart on the bench', () => unpackPart(id)), h('p', { class: 'hint', text: `Inside: ${partsList(it.t)}.` }));
       }
       if (props.firstChild) out.push(props);
-      if (p?.chip) { const gates = h('div', { class: 'b-gates' }); out.push(h('h3', { text: 'Inside, as it is now' }), gates); gatesLive = () => gatesNow(id, gates); gatesNow(id, gates); }
+      if (p?.chip) { const gates = h('div', { class: 'b-gates' }); out.push(h('h3', { text: 'Inside, as it is now' }), gates); gatesLive = () => { gatesNow(id, gates); if (bytes && bytes.value === bytes.defaultValue) bytes.value = bytes.defaultValue = L.dump(itemOf(id)?.data, c.bytes); }; gatesNow(id, gates); }
       if (c?.sheet) out.push(h('p', {}, h('a', { href: c.sheet, target: '_blank', rel: 'noopener', text: `Datasheet of the ${it.t}` })));
       if (c?.note) out.push(h('p', { class: 'hint', text: c.note }));
       out.push(h('div', { class: 'bar' }, explain(() => H.explain(b, id)), edit()), told);
@@ -686,8 +695,9 @@ function benchPart(root) {
   }
   function gatesNow(id, into) {
     const p = b.parts.get(id); if (!p?.chip) return;
-    const d = p.chip, side = q => { const l = !p.live ? 'off' : q.ref < 0 ? q.h ? 'high' : 'low' : H.volts(b.V[q.node]); return h('span', { class: 'lv-' + l, text: `${d.pins[q.pin]} ${l}` }); };
-    const rows = p.gates.map((g, k) => { const l = !p.live ? 'off' : g.out === S.OFF ? 'open' : g.out ? 'high' : 'low'; return h('li', {}, ...g.ins.map(side), h('span', { text: ` → ${{ CMP: 'compares', CLOCK: 'swings', TIMER: 'times', DRAIN: 'times' }[g.kind] || g.kind} → ` }), h('span', { class: 'lv-' + l, text: `${d.pins[d.gates[k].out]} ${l === 'open' ? 'lets go' : l}` })); });
+    const d = p.chip, side = q => { const l = !p.live ? 'off' : q.ref < 0 || d.run ? q.h ? 'high' : 'low' : H.volts(b.V[q.node]); return h('span', { class: 'lv-' + l, text: `${d.pins[q.pin]} ${l}` }); };
+    const end = g => { const l = !p.live ? 'off' : g.out === S.OFF ? 'open' : g.out ? 'high' : 'low'; return h('span', { class: 'lv-' + l, text: `${d.pins[g.pin]} ${l === 'open' ? 'lets go' : l}` }); };
+    const rows = (d.run ? p.blocks.map(k => ({ ...k, ins: H.reads(k) })) : p.gates.map(g => ({ kind: g.kind, ins: g.ins, gates: [g] }))).map(k => h('li', {}, ...k.ins.map(side), h('span', { text: ` → ${{ CMP: 'compares', CLOCK: 'swings', TIMER: 'times', DRAIN: 'times' }[k.kind] || k.kind}${d.holds && k.mem ? ` holds ${d.holds(k.mem, k.was, p.item)}` : ''} → ` }), ...k.gates.map(end)));
     into.replaceChildren(chipPins(id, true), h('p', { text: p.live ? `Supply ${H.volts(p.v)}.` : 'No working supply: nothing happens inside.' }), h('ol', { class: 'b-gatelist' }, rows));
   }
   // First a hint, and the cause only when asked again. Then the next finding.
@@ -711,8 +721,8 @@ function benchPart(root) {
 
   /* ---------- The drawer ---------- */
   const DRAWER = [
-    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
-    ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
+    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
+    ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
     ['Parts', [...[220, 330, 1000, 4700, 10000, 68000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
       ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],
     ['Probes', Object.keys(MODULES).filter(n => /^Probe|TestPoints/.test(n)).map(n => [`${n}: ${MODULES[n].about}`, n, {}])],
@@ -753,15 +763,21 @@ function benchPart(root) {
     peek.style.left = Math.max(8, beside) + 'px'; peek.style.top = clamp(beside >= 8 ? by.getBoundingClientRect().top - tall / 2 : by.getBoundingClientRect().bottom + 8, 8, Math.max(8, innerHeight - tall - 8)) + 'px';
   }
   const hidePeek = () => { peek.hidden = true; };
+  // Other words that people use for these. A chip is also found by its number without letters: 7404, 555.
+  const ALSO = { board: 'bread board', supply: 'power battery', CLOCK: 'oscillator', cap: 'uf', pot: 'variable resistor knob', switch: 'toggle', button: 'push tact', label: 'text note', led: 'light lamp',
+    '28C16': 'rom', '74HC595': 'serial', '74LS04': 'inverters', '74LS107': 'latch', '74LS76': 'latch', '74LS138': 'demultiplexer', '74LS139': 'demultiplexer', '74LS157': 'multiplexer mux', '74LS173': 'latch flip-flops', '74LS273': 'latch flip-flops', '74LS245': 'transceiver buffer', '74LS283': 'sum' };
+  const words = ([text, t, more]) => [text, t, ALSO[t] || '', CHIPS[t] ? 'ic ' + t.replace(/[A-Z]+/g, '') : '', more.ohm || ''].join(' ');
+  let findPart = null;
   function drawerPane() {
-    const find = h('input', { type: 'search', placeholder: 'Search, for example NAND or 330', 'aria-label': 'Search the drawer' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
+    const find = findPart = h('input', { type: 'search', placeholder: 'Search chips and parts: NAND, 7404, 10k, red LED', 'aria-label': 'Search the drawer', title: 'Press / to come here, Enter to take the first one' }), list = h('div', { class: 'b-drawer' }), picked = h('div', { class: 'b-explain b-picked' });
     const fill = () => {
-      const q = find.value.trim().toLowerCase(), groups = DRAWER.map(([name, all]) => [name, all.filter(([text, t]) => !q || (text + ' ' + t).toLowerCase().includes(q))]).filter(g => g[1].length);
+      const groups = DRAWER.map(([name, all]) => [name, all.filter(e => H.finds(find.value, words(e)))]).filter(g => g[1].length);
       list.replaceChildren(...groups.map(([name, hits]) => h('div', {}, h('h3', { text: name }), h('div', { class: 'b-entries' }, hits.map(([text, t, more]) => button(text, e => { setMode('place', { name: text, t, more }); picked.replaceChildren(h('h3', { text: 'How to use it' }), h('p', { text: howTo(t) })); e.currentTarget.after(picked); }, { onpointerenter: e => { if (e.pointerType === 'mouse') showPeek(t, e.currentTarget); }, onpointerleave: hidePeek, onfocus: e => { if (e.target.matches(':focus-visible')) showPeek(t, e.target); }, onblur: hidePeek }))))), ...groups.length ? [] : [h('p', { text: 'The drawer has nothing with that name yet.' })]);
-      if (q) list.after(mine); else list.before(mine);                          // what you search for stands right below the search box
+      if (find.value.trim()) list.after(mine); else list.before(mine);          // what you search for stands right below the search box
     };
     find.addEventListener('input', fill); fill();
-    panes.drawer.replaceChildren(h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), find, mine, list); minePane();
+    find.addEventListener('keydown', e => { if (e.key === 'Enter' && find.value.trim()) list.querySelector('button')?.click(); });
+    panes.drawer.replaceChildren(find, h('p', { class: 'hint', text: 'As many as you like. Pick one, then click on the bench. A resistor, LED, capacitor or diode takes two clicks: one for each leg.' }), mine, list); minePane(); fill();
   }
 
   /* ---------- Projects: autosave, export, import ----------
@@ -873,7 +889,7 @@ function benchPart(root) {
       const result = h('div', { class: 'b-result', role: 'status' });
       const check = () => { result.className = 'b-result'; result.replaceChildren(h('p', { text: 'Trying it out on a copy of your bench…' })); setTimeout(() => { const r = g.check(items); result.className = 'b-result ' + (r.ok ? 'good' : 'no'); result.replaceChildren(...[rich((r.ok ? 'It works. ' : 'Not yet. ') + r.text), r.table && table(r.table), r.ok && h('p', { text: g.then })].filter(Boolean)); result.scrollIntoView({ block: 'start' }); }, 20); };
       // The parts of this build, taken from its finished circuit, so nobody has to change to the drawer
-      const need = L.lay(H.parse(g.finished)), parts = DRAWER.flatMap(d => d[1]).filter(([, t, more]) => need.some(i => i.t === t && ['n', 'ohm', 'color', 'uf'].every(key => !(key in more) || i[key] === more[key])));
+      const need = L.lay(H.parse(g.finished)), parts = DRAWER.flatMap(d => d[1]).filter(([, t, more]) => need.some(i => i.t === t && ['n', 'rail', 'ohm', 'color', 'uf'].every(key => !(key in more) || i[key] === more[key])));
       return h('details', { class: 'b-guide' }, h('summary', {}, h('b', { text: `${k + 1}. ${g.title}` }), h('span', { text: ' ' + g.goal })), h('p', { text: g.idea }),
         h('div', { class: 'b-entries' }, parts.map(([text, t, more]) => button(text, () => setMode('place', { name: text, t, more }))), button('Wire', () => setMode('wire'))),
         h('ol', {}, g.steps.map(t => h('li', { text: t }))),

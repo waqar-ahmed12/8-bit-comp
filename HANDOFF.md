@@ -20,6 +20,7 @@ When the results come: repair the problems on this branch first. Go on with "Lef
 - **The open bench.** Breadboards with real rules, wires, 74LS00 02 04 08 32 86, LEDs, resistors, capacitors, diodes, potentiometers, switches, buttons, supplies, clocks. Wrong wiring gives the wrong result of real life, including heat, smoke and dead parts. Undo, copy with wiring, groups, labels, many projects, files, a meter, a probe that never disturbs, explanations only on demand, guided builds 1 to 3.
 - **The NE555 timer,** `src/chips/NE555.js`, with guided builds 4 (blinks by itself) and 5 (one pulse per press). Its limits, voltages and currents are those of the TI datasheet SLFS022K, and its times follow the formulas there to about 3 %.
 - **My blocks,** in the drawer. A block is one or more whole breadboards with everything plugged into them, kept under a name in this browser and put into any project as a copy with new names. A wire that leaves the boards stays behind.
+- **The chips of Ben Eater's 8-bit computer,** all in the drawer: 74LS76 107 138 139 157 161 173 189 245 273 283, 74HC595 and the EEPROM 28C16, whose bytes are typed in on the Part tab. How a chip with a memory is written: `src/chips/README.md`. Still missing for his computer: the 7-segment displays.
 - **The probe, parts 1 and 2.** The original two-wire probe from real parts, and five improvements, each a real circuit that can be opened. A question before each step.
 
 `BENCH-PLAN.md` has the full list of what was asked for, with ticks, and where the numbers come from.

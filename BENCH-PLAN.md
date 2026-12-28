@@ -35,6 +35,7 @@ Parts, unlimited
 - [x] Endless bench, zoom and pan, as many parts as the computer can carry, a gentle warning when it gets slow
 - [x] Breadboards that can be joined. Clicking a hole highlights every hole connected to it
 - [x] A searchable drawer (the chips of step 1). Step 3 adds the rest: 74LS 10 11 14 20 21 27 30 47 74 76 85 107 112 138 139 148 151 153 157 161 163 164 165 173 181 189 191 193 244 245 273 283 373 374 377; EEPROM 28C16 and 28C256 with an editor, RAM 62256; batteries, transistors, LED bars, 7-segment and 16x2 LCD displays, DIP switches, buzzer
+  - Done early: 74LS76 107 138 139 157 161 173 189 245 273 283, 74HC595 and 28C16, with the bytes typed in as hex on the Part tab
 - [ ] (step 3) Make my own chip: select a circuit, name it, choose its pins, use it like a chip, also inside other chips. (Parts with a circuit inside are simulated already)
 - [x] Adding a chip needs only one data file: pins, behaviour, datasheet link
 
