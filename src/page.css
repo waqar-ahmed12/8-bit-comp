@@ -313,7 +313,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-wire.lv-high { stroke-width: 0.5; stroke: color-mix(in srgb, var(--w) 40%, #ff2a1a); } .b-wire.lv-low { stroke-width: 0.18; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); } .b-wire.lv-between { stroke: color-mix(in srgb, var(--w) 40%, #e3b50c); } .b-wire.lv-open { stroke-width: 0.24; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); stroke-dasharray: 0.35 0.65; }
 .b-wire.ghost { opacity: 0.6; stroke-dasharray: 0.6 0.3; }
 .b-end { fill: #777; }
-.b-chip { fill: #26292b; } .b-notch { fill: #f3f1ea; } .b-dot { fill: #555; } .b-pin { fill: #c5c9cc; }
+.b-chip { fill: #26292b; } .b-notch { fill: #f3f1ea; } .b-dot { fill: #555; } .b-pin { fill: #c5c9cc; } .b-pad { fill: #f4c20d; stroke: #222; stroke-width: 0.08; }
 .b-chipname { font-size: 0.72px; fill: #e8e8e8; text-anchor: middle; font-weight: 700; } .b-chipid { font-size: 0.55px; fill: #bbb; text-anchor: middle; } .b-pinnum { font-size: 0.42px; fill: #ddd; text-anchor: middle; } .b-stretch { stroke: var(--wire-blue); stroke-width: 0.1; stroke-dasharray: 0.2 0.18; } .b-power { fill: #e8330c; } .b-power.on { fill: #2ecc71; }
 .b-module-board { fill: #1f5a3a; }
 .b-case { fill: #e6e9eb; stroke: #9aa3a8; stroke-width: 0.1; } .b-casename { font-size: 0.92px; font-weight: 600; fill: #26313a; text-anchor: middle; }

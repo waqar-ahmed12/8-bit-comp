@@ -200,9 +200,9 @@ function benchPart(root) {
       g.append(rect('b-case', 0.4), live.screen, live.amps, s('rect', { x: -7.6, y: 3, width: 2, height: 1, rx: 0.2, class: 'b-key' + (it.on === false ? '' : ' on'), 'data-act': 'power' }), text(-6.6, 3.73, 'b-keytext', it.on === false ? 'off' : 'on'), text(-3.4, 3.75, 'b-postname', it.id, { 'text-anchor': 'middle' }));
       for (const [y, name, sign] of [[0, 'plus', '+'], [3, 'minus', '−']]) g.append(s('circle', { cx: 0, cy: y, r: 0.45, class: 'b-post ' + name }), text(-0.9, y + 0.3, 'b-postname', sign, { 'text-anchor': 'end' }));
     } else if (it.t === 'switch') {
-      g.append(rect('b-switch', 0.2), s('rect', { x: it.on ? 1.15 : -0.15, y: -0.45, width: 1, height: 0.9, rx: 0.15, class: 'b-slider' }), ...pins.map(([x]) => s('circle', { cx: x, cy: 0, r: 0.12, class: 'b-pin' })));
+      g.append(rect('b-switch', 0.2), s('rect', { x: it.on ? 1.15 : -0.15, y: -0.45, width: 1, height: 0.9, rx: 0.15, class: 'b-slider' }), ...pins.map(([x]) => s('circle', { cx: x, cy: 0, r: 0.24, class: 'b-pad' })), ...['L', 'M', 'R'].map((t, x) => text(x, 0.7, 'b-pinnum', t)));
     } else if (it.t === 'button') {
-      g.append(rect('b-switch', 0.2), live.cap = s('circle', { cx: 1, cy: -1.5, r: 0.95, class: 'b-cap-key', 'data-act': 'press' }));
+      g.append(rect('b-switch', 0.2), live.cap = s('circle', { cx: 1, cy: -1.5, r: 0.95, class: 'b-cap-key', 'data-act': 'press' }), ...pins.flatMap(([x, y]) => [s('line', { x1: x, y1: y, x2: x, y2: y ? y + 0.45 : y - 0.45, class: 'b-leg' }), s('circle', { cx: x, cy: y, r: 0.24, class: 'b-pad' })]));
     } else if (it.t === 'pot') g.append(rect('b-switch', 0.3), ...knob(1, 0, it.turn ?? 0.5, 0.66));
     else g.append(rect('b-paper', 0.1), text(0, 0.3, 'b-label', it.text || 'Label'));
     if (['switch', 'button', 'pot'].includes(it.t)) g.append(text(1, t - 0.25, 'b-name', nameOf(it), { 'text-anchor': 'middle' }));
