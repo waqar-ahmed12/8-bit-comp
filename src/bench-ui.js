@@ -20,8 +20,8 @@ function benchPart(root) {
   /* ---------- The page ---------- */
   const layer = (name, more) => s('g', { class: 'b-' + name, ...more }), quiet = { 'pointer-events': 'none' };
   const svg = s('svg', { class: 'benchsvg', tabindex: 0, role: 'application', 'aria-label': 'The bench. The arrow keys move what is selected, or the view if nothing is selected.' });
-  const gBoards = layer('boards'), gCases = layer('cases'), gWires = layer('wires'), gParts = layer('parts'), gDrag = layer('drag'), gOver = layer('over', quiet), gGhost = layer('ghosts', quiet);
-  svg.append(s('defs', {}, Object.keys(S.LED).map(c => s('radialGradient', { id: 'glow-' + c }, [[0, 0.95], [0.4, 0.55], [1, 0]].map(([at, o]) => s('stop', { offset: at, style: `stop-color: var(--led-${c}); stop-opacity: ${o}` }))))), gBoards, gCases, gWires, gParts, gDrag, gOver, gGhost);
+  const gBoards = layer('boards'), gCases = layer('cases'), gWires = layer('wires'), gParts = layer('parts'), gNames = layer('names', quiet), gDrag = layer('drag'), gOver = layer('over', quiet), gGhost = layer('ghosts', quiet);
+  svg.append(s('defs', {}, Object.keys(S.LED).map(c => s('radialGradient', { id: 'glow-' + c }, [[0, 0.95], [0.4, 0.55], [1, 0]].map(([at, o]) => s('stop', { offset: at, style: `stop-color: var(--led-${c}); stop-opacity: ${o}` }))))), gBoards, gCases, gWires, gParts, gNames, gDrag, gOver, gGhost);
   const empty = h('div', { class: 'b-empty' });
   const pinout = h('div', { class: 'b-pinout', hidden: true, 'aria-hidden': true });
   const probeWord = h('span', { class: 'b-probeword' }), probeVolts = h('span'), probeCount = h('span'), meterName = h('b'), meterValue = h('span', { class: 'b-meterval' }), meterNote = h('span', { class: 'b-meternote' });
@@ -175,13 +175,14 @@ function benchPart(root) {
     return live;
   }
   function drawWire(it) {
-    const pts = it.p.map(q => q.join(',')).join(' '), g = shell(it, 'wire'), line = s('polyline', { points: pts, class: 'b-wire', style: `--w: var(--wire-${WIRE.includes(it.color) ? it.color : 'blue'})` });
+    const pts = it.p.map(q => q.join(',')).join(' '), g = shell(it, 'wire'), line = s('polyline', { points: pts, class: 'b-wire', style: `--w: var(--wire-${WIRE.includes(it.color) ? it.color : 'blue'})` }); let name;
     g.append(s('polyline', { points: pts, class: 'b-wirehit' }), line, ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
-    if (it.text) {                                                    // its name, in the middle of the longest straight piece
+    if (it.text) {                                                    // its name, along the longest straight piece and just above it, so that neighbours one hole apart stay readable
       const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
-      g.append(text((it.p[k][0] + it.p[k + 1][0]) / 2, (it.p[k][1] + it.p[k + 1][1]) / 2 + 0.22, 'b-name', it.text, { 'text-anchor': 'middle' }));
+      const [[x, y], [u, v]] = [it.p[k], it.p[k + 1]], up = Math.abs(v - y) > Math.abs(u - x);
+      g.append(name = text(0, -0.36, 'b-name', it.text, { 'text-anchor': 'middle', transform: `translate(${(x + u) / 2} ${(y + v) / 2})${up ? ' rotate(-90)' : ''}` }));
     }
-    return { g, line, at: it.p[0] };
+    return { g, line, name, at: it.p[0] };
   }
   const knob = (x, y, turn, r) => { const a = (-135 + 270 * turn) * Math.PI / 180; return [s('circle', { cx: x, cy: y, r, class: 'b-knob' }), s('line', { x1: x, y1: y, x2: x + 0.85 * r * Math.sin(a), y2: y - 0.85 * r * Math.cos(a), class: 'b-knobline' })]; };
   function drawPart(it) {
@@ -221,11 +222,13 @@ function benchPart(root) {
   }
   const make = it => it.t === 'board' ? drawBoard(it) : it.t === 'wire' ? drawWire(it) : it.p ? drawTwo(it) : drawPart(it);
   const layerOf = it => it.t === 'board' ? gBoards : it.t === 'wire' ? gWires : posts(it) ? gCases : gParts;
+  // Names of wires lie above all wires and parts, or the next wire would cover them
+  const settle = d => { layerOf(d.it).append(d.g); if (d.name) gNames.append(d.name); };
   // Only what is new or changed is drawn again
   function render(list = items) {
     const now = new Set(list);
-    for (const [id, d] of draw) if (!now.has(d.it)) { d.g.remove(); draw.delete(id); }
-    for (const it of list) { let d = draw.get(it.id); if (!d) { draw.set(it.id, d = { ...make(it), it }); layerOf(it).append(d.g); } cls(d.g, 'sel', sel.has(it.id)); cls(d.g, 'flag', marks.has(it.id)); }
+    for (const [id, d] of draw) if (!now.has(d.it)) { d.g.remove(); d.name?.remove(); draw.delete(id); }
+    for (const it of list) { let d = draw.get(it.id); if (!d) { draw.set(it.id, d = { ...make(it), it }); settle(d); } cls(d.g, 'sel', sel.has(it.id)); cls(d.g, 'flag', marks.has(it.id)); }
     empty.hidden = list.length > 0; if (!list.length) welcome();
     live(true);
   }
@@ -250,7 +253,7 @@ function benchPart(root) {
     }
     if (slow) { lastHelp = now; readings(); if (gatesLive && !panes.part.hidden) gatesLive(); if (hover) showPinout(); story(); }
     say(clockText, 'Bench time ' + time(b.t));
-    undoB.disabled = !back.length; redoB.disabled = !fwd.length;
+    undoB.disabled = !back.length && !first && !redLead && !corners.length; redoB.disabled = !fwd.length;
   }
   const time = ns => ns < 1e3 ? ns.toFixed(ns < 100 ? 1 : 0) + ' ns' : ns < 1e6 ? (ns / 1e3).toFixed(1) + ' µs' : ns < 1e9 ? (ns / 1e6).toFixed(1) + ' ms' : (ns / 1e9).toFixed(2) + ' s';
 
@@ -294,7 +297,9 @@ function benchPart(root) {
     to.push({ items, sel: [...sel] }); items = asNow(was.items); sel = new Set(was.sel.filter(itemOf)); spot = null; marks = new Set();
     say2(''); reload(); render(); overlay(); inspect(); save();
   }
-  const undo = () => travel(back, fwd, 'undo'), redo = () => travel(fwd, back, 'redo');
+  // Half done: a wire or part with one end placed, a meter with one lead. Nothing of it is on the bench yet, so undo takes back that click and not the edit before it.
+  function dropFirst() { if (!first && !redLead) return false; first = redLead = null; gGhost.replaceChildren(); ghosted = ''; overlay(); readings(); return true; }
+  const undo = () => { if (corners.length) { corners.pop(); return overlay(); } if (dropFirst()) return say2('The first click is taken back. Click where it should start.'); travel(back, fwd, 'undo'); }, redo = () => travel(fwd, back, 'redo');
   function select(ids, add) {
     if (!add) sel = new Set();
     for (const id of ids) { const it = itemOf(id); if (!it) continue; if (it.g) items.filter(i => i.g === it.g).forEach(i => sel.add(i.id)); else sel.add(id); }
@@ -415,7 +420,7 @@ function benchPart(root) {
       if (far[d.end] < Math.max(0.5, (d.touch ? 18 : 6) / view.z)) return 'end';
       if ((d.seg = segment(it, d.at)) >= 0) return 'bend';
     }
-    d.all = L.along(items, sel).all; for (const id of d.all) gDrag.append(draw.get(id).g);
+    d.all = L.along(items, sel).all; for (const id of d.all) { const { g, name } = draw.get(id); if (name) g.append(name); gDrag.append(g); }
     return 'move';
   }
   const by = (i, u, v) => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v };
@@ -430,7 +435,7 @@ function benchPart(root) {
     gGhost.replaceChildren(outline(there, L.fits(rest, there)));
   }
   // End of a drag: the drawings go back to where the list says they are
-  function putBack() { for (const g of [...gDrag.children]) layerOf(itemOf(g.getAttribute('data-id'))).append(g); gDrag.removeAttribute('transform'); gGhost.replaceChildren(); render(); }
+  function putBack() { for (const g of [...gDrag.children]) settle(draw.get(g.getAttribute('data-id'))); gDrag.removeAttribute('transform'); gGhost.replaceChildren(); render(); }
   const up = e => {
     touches.delete(e.pointerId); letGo();
     const d = drag; if (!d) return;
@@ -609,7 +614,7 @@ function benchPart(root) {
     if (root.hidden || e.defaultPrevented || e.altKey || field && t.tagName !== 'SELECT' && !fresh) return;            // someone is typing. In a field where nothing was typed, Ctrl+Z means the bench.
     const rub = corners.length ? () => { corners.pop(); overlay(); } : removeSel;           // the last corner, or what is selected
     const act = ctrl ? { z: () => e.shiftKey ? redo() : undo(), y: redo, c: () => copySel(), x: cutSel, v: paste, d: duplicate, a: () => { select(items.map(i => i.id)); showTab('part'); } }[k]
-      : { delete: rub, backspace: rub, enter: corners.length > 2 && t === svg ? () => take(corners) : null, escape: () => { if (corners.length) { corners = []; overlay(); say2('Stopped.'); } else if (first || redLead) { first = redLead = null; gGhost.replaceChildren(); ghosted = ''; overlay(); readings(); say2('Stopped.'); } else if (mode !== 'select') setMode('select'); else select([]); } }[k];
+      : { delete: rub, backspace: rub, enter: corners.length > 2 && t === svg ? () => take(corners) : null, escape: () => { if (corners.length) { corners = []; overlay(); say2('Stopped.'); } else if (dropFirst()) say2('Stopped.'); else if (mode !== 'select') setMode('select'); else select([]); } }[k];
     if (act) { if (ctrl && 'cx'.includes(k) && String(getSelection())) return; e.preventDefault(); return act(); }           // marked text on the page is copied as usual
     if (ctrl || field) return;
     if (k === '/') { e.preventDefault(); showTab('drawer'); findPart.focus(); return findPart.select(); }

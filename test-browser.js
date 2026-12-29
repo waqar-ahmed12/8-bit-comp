@@ -75,6 +75,16 @@ test('Laptop: a hole shows every hole that is joined with it', {}, async ({ btn,
   await click('B-9'); eq(await joined(), 50, 'a rail'); await click('c30'); eq(await joined(), 5 + 5 + 50, 'two rows and a rail, joined by two wires');
 });
 
+test('Laptop: undo takes back the first click of a wire, and names of wires lie on top', {}, async (H, { eq, ok }) => {
+  const { btn, click, items, item, p, ctrl, run } = H; await finished(H, 2); const n = (await items()).length, wires = async () => (await items()).filter(i => i.t === 'wire').length, w = await wires();
+  await p.key('w'); await click('c40'); await click('c45'); eq(await wires(), w + 1);
+  await click('c50'); await ctrl('z'); eq([await wires(), await run(() => document.querySelectorAll('.b-over .b-first').length)], [w + 1, 0], 'only the first click goes');
+  await click('c50'); await btn('Undo'); eq(await wires(), w + 1, 'the button as well'); await ctrl('z'); eq((await items()).length, n, 'then the whole wire'); await ctrl('y'); eq(await wires(), w + 1);
+  const id = (await items()).at(-1).id; await run(`(() => { const b = ${B}; b.commit(b.items.map(i => i.id === '${id}' ? { ...i, text: 'clock' } : i)); })()`);
+  const name = () => run(() => { const e = [...document.querySelectorAll('.b-names .b-name')]; return e.map(t => t.textContent); }); eq(await name(), ['clock']); eq((await item(id)).text, 'clock');
+  await run(`${B}.undo()`); eq(await name(), [], 'the name goes with undo');
+});
+
 test('Laptop: select, move, turn, copy, group, delete, undo and redo', {}, async (H, { eq, ok }) => {
   const { btn, click, drag, items, item, sel, msg, p, ctrl, lamp } = H; await finished(H, 2); const all = await items(), wires = async () => (await items()).filter(i => i.t === 'wire').map(line).join(), at = async id => line(await item(id)), was = await wires(), U = await item('U1'), u = line(U), bd = line(await item('B1'));
   await click(body(U)); eq(await sel(), ['U1']); await drag(body(U), [U.x + 9, U.y - 1.5]); eq([await at('U1'), await wires() === was], [`${U.x + 6},${U.y}`, true], 'a chip pulled out leaves its wires'); await ctrl('z'); eq(await at('U1'), u, 'undo');
