@@ -90,7 +90,7 @@ function benchPart(root) {
   function size() { const r = svg.getBoundingClientRect(); return { w: r.width || 900, h: r.height || 560, left: r.left || 0, top: r.top || 0 }; }
   function box() { const { w, h } = size(); return [view.cx - w / 2 / view.z, view.cy - h / 2 / view.z, w / view.z, h / view.z]; }
   function grid(e) { const { left, top } = size(), [x, y] = box(); return [x + (e.clientX - left) / view.z, y + (e.clientY - top) / view.z]; }
-  function setView() { svg.setAttribute('viewBox', box().map(v => +v.toFixed(3)).join(' ')); svg.classList.toggle('far', view.z < 9); }
+  function setView() { svg.setAttribute('viewBox', box().map(v => +v.toFixed(3)).join(' ')); svg.classList.toggle('far', view.z < 9); svg.style.setProperty('--wirename', clamp(12 / view.z, 0.66, 2.4) + 'px'); }       // names of wires stay readable from far away
   function zoom(f, at) { const old = view.z; view.z = clamp(view.z * f, 2, 60); if (at) { view.cx = at[0] + (view.cx - at[0]) * old / view.z; view.cy = at[1] + (view.cy - at[1]) * old / view.z; } setView(); }
   function fit() {
     const bodies = items.map(L.body), { w, h } = size(); if (!bodies.length) { view.cx = 30; view.cy = 10; view.z = clamp(w / 86, 2, 14); return setView(); }       // room for a breadboard with a supply beside it
@@ -128,7 +128,7 @@ function benchPart(root) {
   const draw = new Map();          // id -> that, with the item it shows
   const holeCache = new Map();
   function holesOf(bd) {
-    const size = bd.n + (bd.rail ? 'rail' : ''); if (holeCache.has(size)) return holeCache.get(size);
+    const size = bd.n + ' ' + bd.rail; if (holeCache.has(size)) return holeCache.get(size);
     let d = ''; const at = { ...bd, x: 0, y: 0, r: 0 };
     for (let c = 0; c < bd.n; c++) for (let q = 0; q < 20; q++) if (S.strip(at, c, q)) d += `M${c - 0.17} ${q - 0.17}h.34v.34h-.34z`;
     holeCache.set(size, d); return d;
@@ -142,8 +142,9 @@ function benchPart(root) {
       for (const [y, t] of [[0, '+'], [1, '−']]) for (const x of [-0.6, n - 0.42]) labels.append(text(x, y + 0.22, '', t));
       g.append(s('path', { d: holesOf(it), class: 'b-holes' }), labels); return { g };
     }
-    g.append(s('rect', { x: -1, y: -1, width: n + 1, height: 21, rx: 0.5, class: 'b-boardface' }), s('rect', { x: -1, y: 9.25, width: n + 1, height: 0.5, class: 'b-gap' }));
-    for (const [y, c] of [[-0.55, 'plus'], [1.55, 'minus'], [17.45, 'plus'], [19.55, 'minus']]) g.append(s('line', { x1: 0, x2: n - 1, y1: y, y2: y, class: 'b-rail ' + c }));
+    const [, top, , low] = L.frame(it);
+    g.append(s('rect', { x: -1, y: top, width: n + 1, height: low - top, rx: 0.5, class: 'b-boardface' }), s('rect', { x: -1, y: 9.25, width: n + 1, height: 0.5, class: 'b-gap' }));
+    if (it.rail !== false) for (const [y, c] of [[-0.55, 'plus'], [1.55, 'minus'], [17.45, 'plus'], [19.55, 'minus']]) g.append(s('line', { x1: 0, x2: n - 1, y1: y, y2: y, class: 'b-rail ' + c }));
     for (let c = 0; c < n; c++) if (!c || c % 5 === 4) for (const y of [3.15, 16.55]) labels.append(text(c, y, '', c + 1));
     for (const [q, name] of Object.entries(ROWNAME)) for (const x of [-0.6, n - 0.42]) labels.append(text(x, +q + 0.22, '', name.slice(-1)));
     g.append(s('path', { d: holesOf(it), class: 'b-holes' }), labels);
@@ -180,7 +181,7 @@ function benchPart(root) {
     if (it.text) {                                                    // its name, along the longest straight piece and just above it, so that neighbours one hole apart stay readable
       const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
       const [[x, y], [u, v]] = [it.p[k], it.p[k + 1]], up = Math.abs(v - y) > Math.abs(u - x);
-      g.append(name = text(0, -0.36, 'b-name', it.text, { 'text-anchor': 'middle', transform: `translate(${(x + u) / 2} ${(y + v) / 2})${up ? ' rotate(-90)' : ''}` }));
+      g.append(name = text(0, -0.36, 'b-name b-wirename', it.text, { 'text-anchor': 'middle', transform: `translate(${(x + u) / 2} ${(y + v) / 2})${up ? ' rotate(-90)' : ''}` }));
     }
     return { g, line, name, at: it.p[0] };
   }
@@ -639,7 +640,7 @@ function benchPart(root) {
   const keep = (id, text) => h('label', { class: 'b-check' }, h('input', { type: 'checkbox', checked: held.has(id), onchange: e => { if (e.target.checked) held.add(id); else held.delete(id); flip(id, e.target.checked); } }), text);
   /* How to use each kind of part: in the drawer when it is picked, and in the Part tab */
   const HOW = {
-    board: 'The five holes of a short row are joined inside. The gap in the middle separates the two halves. The long rails marked + and − carry the supply along the board.',
+    board: 'The five holes of a short row are joined inside. The gap in the middle separates the two halves. The long rails marked + and − carry the supply along the board. A board without rails has only the rows: put a power rail beside it, and it clicks on.',
     supply: 'Wire + to a red rail and − to a blue rail. Click the key on its case to switch it on or off. Set the volts in the Part tab; most chips want 5 V.',
     resistor: 'It limits the current. Either way round. Put its two legs in different rows. In front of an LED, 330 Ω is a good start. Change the value in the Part tab.',
     led: 'The leg marked + goes toward the supply or the output, the other leg toward −. Always put a resistor in the same path, or it burns.',
@@ -726,7 +727,7 @@ function benchPart(root) {
 
   /* ---------- The drawer ---------- */
   const DRAWER = [
-    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
+    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Breadboard without rails, 630 holes', 'board', { n: 63, rail: false }], ['Half breadboard without rails, 300 holes', 'board', { n: 30, rail: false }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
     ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
     ['Parts', [...[220, 330, 1000, 4700, 10000, 68000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
       ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],

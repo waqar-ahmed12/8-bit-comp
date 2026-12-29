@@ -21,6 +21,12 @@ function test(name, fn) {
 }
 
 /* ---------- The board ---------- */
+test('A board that moves takes loose wire ends along', (ok, eq) => {
+  const w = (id, ...p) => ({ id, t: 'wire', color: 'blue', p }), bd = (id, y) => ({ id, t: 'board', x: 0, y, n: 63 });
+  const all = [bd('B1', 0), bd('B2', 40), w('W1', [5, 4], [-6, 4]), w('W2', [6, 5], [-6, 30]), w('W3', [-6, 30], [5, 44]), w('W4', [7, 6], [-9, 6]), w('W5', [-9, 6], [-9, 12]), w('W6', [-20, 4], [-20, 9]), w('W7', [8, 7], [8, 45])];
+  const { all: go, ends } = L.along(all, new Set(['B1'])); eq([...go].sort(), ['B1', 'W1', 'W4', 'W5'], 'loose ends and what is joined to them'); eq([...ends], [['W2', [true, false]], ['W7', [true, false]]], 'an end that leads to another board stays');
+  const next = L.shift(all, new Set(['B1']), 80, 0), at = id => next.find(i => i.id === id).p; eq([at('W1'), at('W5')], [[[85, 4], [74, 4]], [[71, 6], [71, 12]]]); eq([at('W2').at(-1), at('W3'), at('W6')], [[-6, 30], all[4].p, all[7].p], 'the rest stays');
+});
 test('Board: 830 holes, rows of five, a gap, four rails', (ok, eq) => {
   const b = { id: 'B1', t: 'board', x: 0, y: 0, n: 63 }, by = {};
   for (let x = -3; x < 70; x++) for (let y = -3; y < 25; y++) { const k = strip(b, x, y); if (k) (by[k] ||= []).push([x, y]); }
@@ -28,6 +34,12 @@ test('Board: 830 holes, rows of five, a gap, four rails', (ok, eq) => {
   eq(all.reduce((a, l) => a + l.length, 0), 830, 'holes'); eq(all.filter(l => l.length === 5).length, 126, 'rows of five'); eq(all.filter(l => l.length === 50).length, 4, 'rails');
   for (const k in by) eq(holes(b, k).sort((p, q) => p[0] - q[0] || p[1] - q[1]), by[k].sort((p, q) => p[0] - q[0] || p[1] - q[1]), k);
   const half = { ...b, n: 30 }; let n = 0; for (let x = 0; x < 30; x++) for (let y = 0; y < 20; y++) n += !!strip(half, x, y); eq(n, 400, 'half board');
+  // without rails, and with a rail piece above and below it: together they are the full board
+  const mid = { ...b, y: 0, rail: false }, up = { ...b, id: 'B2', rail: true }, low = { ...up, id: 'B3', y: 18 }; let m = 0, same = 0;
+  for (let x = -3; x < 70; x++) for (let y = -3; y < 25; y++) { m += !!strip(mid, x, y); same += !!L.hole([mid, up, low], x, y) === !!strip(b, x, y); }
+  eq([m, same], [630, 73 * 28], 'without rails'); eq([holes(mid, 'B1:r0'), holes(up, 'B2:r18')], [[], []], 'no rail, no holes');
+  eq(L.fits([mid], [up, low]), '', 'the rails lie against it'); eq([L.nudge([mid], [{ ...up, x: 2, y: -2 }]), L.nudge([mid], [{ ...low, x: -1, y: 20 }])], [[-2, 2], [1, -2]], 'and click on');
+  eq(L.nudge([mid], [{ ...mid, id: 'B4', y: 17 }]), [0, -2], 'two without rails, one below the other'); eq(L.check([mid])[0].rail, false, 'kept in a file');
   for (const r of [1, 2, 3]) { const t = { ...b, x: 100, y: 50, r }; for (const k in by) for (const [x, y] of holes(t, k)) eq(strip(t, x, y), k, 'turned board'); }
 });
 

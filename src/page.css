@@ -303,7 +303,8 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-rail { stroke-width: 0.12; } .b-rail.plus { stroke: #d8261c; } .b-rail.minus { stroke: #2a63c9; }
 .b-boardtext text { font-size: 0.6px; fill: #6f6a5c; text-anchor: middle; }
 .benchsvg .b-name { font-size: 0.66px; font-weight: 600; fill: #1d2930; paint-order: stroke; stroke: #f3f1ea; stroke-width: 0.4; stroke-linejoin: round; }
-.far .b-boardtext, .far .b-chipid, .far .b-postname, .far .b-name, .far .b-pinnum, .nolabels .b-name:not(.b-sign), .nopins .b-pinnum { display: none; }
+.benchsvg .b-wirename { font-size: var(--wirename, 0.66px); stroke-width: 0.6em; }
+.far .b-boardtext, .far .b-chipid, .far .b-postname, .far .b-name:not(.b-wirename), .far .b-pinnum, .nolabels .b-name:not(.b-sign), .nopins .b-pinnum { display: none; }
 .b-leg { stroke: #a9adb0; stroke-width: 0.12; stroke-linecap: round; }
 .b-res { fill: #dcc49a; stroke: #a8925f; stroke-width: 0.05; } .b-cap { fill: #e0a83a; } .b-elcap { fill: #24407a; } .b-capband { fill: #c9d2e8; } .b-diode { fill: #c98a6a; opacity: 0.9; } .b-ring { fill: #222; }
 .b-lens { fill: color-mix(in srgb, var(--c) 38%, #2c2526); stroke: color-mix(in srgb, var(--c) 45%, #000); stroke-width: 0.08; }

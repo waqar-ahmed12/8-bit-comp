@@ -57,7 +57,8 @@ const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pi
 const legs = it => it.p ? [it.p[0], it.p[it.p.length - 1]]
   : shape(it.t).map(([x, y]) => { const q = turn(x, y, it.r || 0); return [it.x + q[0], it.y + q[1]]; });
 
-/* A board: n columns. Seen from its first hole, rows 0 1 and 18 19 are the supply rails (+ -), 4 to 8 are a to e, 11 to 15 are f to j. */
+/* A board: n columns. Seen from its first hole, rows 0 1 and 18 19 are the supply rails (+ -), 4 to 8 are a to e, 11 to 15 are f to j.
+   rail: true is a pair of rails on its own, rail: false a board without rails. The rows keep their numbers in both. */
 const railHole = (n, c) => { const k = c - (n > 40 ? 2 : 1); return k >= 0 && k % 6 < 5 && k < (n > 40 ? 59 : 29); };
 const local = (b, x, y) => turn(x - b.x, y - b.y, (4 - (b.r || 0)) % 4);
 // Parts that stand beside the board have terminals of their own, which take any number of wires
@@ -68,12 +69,12 @@ function strip(b, x, y) {
   if (c < 0 || c >= b.n || q < 0 || q > (b.rail ? 1 : 19)) return null;      // a rail on its own has only its two rows
   if (q >= 4 && q <= 8) return `${b.id}:${c}a`;
   if (q >= 11 && q <= 15) return `${b.id}:${c}f`;
-  return (q < 2 || q > 17) && railHole(b.n, c) ? `${b.id}:r${q}` : null;
+  return b.rail !== false && (q < 2 || q > 17) && railHole(b.n, c) ? `${b.id}:r${q}` : null;
 }
-// All holes of a strip
+// All holes of a strip. None if this board has no such rail
 function holes(b, key) {
   const k = key.slice(b.id.length + 1), rail = k[0] === 'r', at = (c, q) => { const p = turn(c, q, b.r || 0); return [b.x + p[0], b.y + p[1]]; };
-  return rail ? range(b.n).filter(c => railHole(b.n, c)).map(c => at(c, +k.slice(1))) : range(5).map(i => at(parseInt(k, 10), (k.endsWith('a') ? 4 : 11) + i));
+  return rail ? range(b.n).map(c => at(c, +k.slice(1))).filter(([x, y]) => strip(b, x, y) === key) : range(5).map(i => at(parseInt(k, 10), (k.endsWith('a') ? 4 : 11) + i));
 }
 
 /* ---------- How current follows voltage ----------

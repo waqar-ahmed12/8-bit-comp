@@ -12,7 +12,7 @@ const byId = (boards, k) => boards.find(b => b.id === k.slice(0, k.lastIndexOf('
    The rectangle a part covers, before it is turned: [left, top, right, bottom] from its first leg */
 function frame(it) {
   const c = CHIPS[it.t], m = MODULES[it.t];
-  if (it.t === 'board') return [-1, -1, it.n, it.rail ? 2 : 20];
+  if (it.t === 'board') return it.rail === false ? [-1, 2, it.n, 17] : [-1, -1, it.n, it.rail ? 2 : 20];
   if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, 0.25 - c.deep, c.pins.length / 2 - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
   return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
@@ -55,7 +55,7 @@ function fits(others, moving) {
 const STEPS = [-2, -1, 0, 1, 2].flatMap(u => [-3, -2, -1, 0, 1, 2, 3].map(v => [u, v])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 function nudge(others, moving, rails) {
   const one = moving[0], bs = boardsOf(moving), go = ([u, v]) => moving.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }), here = boardsOf(others); let tries = [];
-  if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + 21], [o.x, o.y - 21]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
+  if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + frame(o)[3] - frame(b)[1]], [o.x, o.y + frame(o)[1] - frame(b)[3]]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
   else if (moving.length === 1 && !one.p && !posts(one) && legs(one).length) {
     const strips = d => legs(go(d)[0]).map(([x, y]) => hole(here, x, y)), shared = d => { const k = strips(d); return k.length - new Set(k).size; };
     tries = STEPS.filter(d => strips(d).every(Boolean)); if (tries[0] + '' !== '0,0') tries.sort((p, q) => shared(p) - shared(q));
@@ -149,9 +149,14 @@ function namer(items) {
 // Boards take along what is plugged into them. Returns the ids that move as a whole, and the ends of wires that move alone: id -> [first end, last end]
 function along(items, ids) {
   const boards = items.filter(i => i.t === 'board' && ids.has(i.id)), all = new Set(ids), ends = new Map(), post = terminals(items.filter(i => ids.has(i.id)));
+  const others = items.filter(i => i.t === 'board' && !ids.has(i.id)), fixed = terminals(items.filter(i => !ids.has(i.id)));
+  const plugged = ([x, y]) => !!hole(boards, x, y) || post.has(key(x, y));
+  // An end that lies loose on the table goes along, and so do wires joined with it there. But where one of them leads to something that stays, the point stays as well.
+  const tied = items.filter(i => i.p && !all.has(i.id)).map(i => legs(i).map(q => plugged(q) ? 'goes' : hole(others, ...q) || fixed.has(key(...q)) ? 'stays' : key(...q))), stays = new Set(['stays']), goes = new Set(['goes']);
+  for (const set of [stays, goes]) for (let n = -1; n !== set.size;) { n = set.size; for (const [a, b] of tied) for (const [p, q] of [[a, b], [b, a]]) if (set.has(p) && q !== 'goes' && !stays.has(q)) set.add(q); }
   for (const it of items) {
     if (all.has(it.id) || it.t === 'board') continue;
-    const on = legs(it).map(([x, y]) => !!hole(boards, x, y) || !!it.p && post.has(key(x, y)));
+    const on = legs(it).map(q => it.p ? plugged(q) || goes.has(key(...q)) : !!hole(boards, ...q));
     if (it.p) { if (on[0] && on[1]) all.add(it.id); else if (on[0] || on[1]) ends.set(it.id, on); } else if (on.length && on.every(Boolean) && !posts(it)) all.add(it.id);
   }
   return { all, ends };
@@ -216,7 +221,7 @@ function seat(others, moving, rails, rough) {                                  /
     const p = [...it.p]; let moved = false;
     rails[n].forEach((on, end) => {
       if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at], [u0, v0] = p[p.length - 1 - at], far = ([u, v]) => Math.abs(u - x) + Math.abs(v - y) + (Math.abs(u - u0) + Math.abs(v - v0)) / 1000;     // of two holes that are equally near, the one towards the other end
-      const b = boards.find(b => { const [c, q] = local(b, x, y); return c >= 0 && c < b.n && (many ? q >= 0 && q <= 19 : [0, 1, 18, 19].includes(q)); }) || home; if (!b) return;
+      const b = boards.find(b => face([b], x, y) && (many || [0, 1, 18, 19].includes(local(b, x, y)[1]))) || home; if (!b) return;
       const to = holes(b, `${b.id}:${many ? on : 'r' + local(b, x, y)[1]}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => far(s) - far(t))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); }
     });
     return !moved ? it : { ...it, p: it.t === 'wire' && !rough ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
@@ -273,7 +278,7 @@ function check(list) {
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
     values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
-    if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (i.rail === true) n.rail = true; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
+    if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (typeof i.rail === 'boolean') n.rail = i.rail; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
     if (CHIPS[i.t]?.bytes) { n.data = {}; for (const [a, v] of Object.entries(i.data || {})) if (+a >= 0 && +a < CHIPS[i.t].bytes && Number.isInteger(+a) && Number.isInteger(v) && v >= 0 && v < 255) n.data[+a] = v; }
     if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
     if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }

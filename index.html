@@ -311,7 +311,8 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-rail { stroke-width: 0.12; } .b-rail.plus { stroke: #d8261c; } .b-rail.minus { stroke: #2a63c9; }
 .b-boardtext text { font-size: 0.6px; fill: #6f6a5c; text-anchor: middle; }
 .benchsvg .b-name { font-size: 0.66px; font-weight: 600; fill: #1d2930; paint-order: stroke; stroke: #f3f1ea; stroke-width: 0.4; stroke-linejoin: round; }
-.far .b-boardtext, .far .b-chipid, .far .b-postname, .far .b-name, .far .b-pinnum, .nolabels .b-name:not(.b-sign), .nopins .b-pinnum { display: none; }
+.benchsvg .b-wirename { font-size: var(--wirename, 0.66px); stroke-width: 0.6em; }
+.far .b-boardtext, .far .b-chipid, .far .b-postname, .far .b-name:not(.b-wirename), .far .b-pinnum, .nolabels .b-name:not(.b-sign), .nopins .b-pinnum { display: none; }
 .b-leg { stroke: #a9adb0; stroke-width: 0.12; stroke-linecap: round; }
 .b-res { fill: #dcc49a; stroke: #a8925f; stroke-width: 0.05; } .b-cap { fill: #e0a83a; } .b-elcap { fill: #24407a; } .b-capband { fill: #c9d2e8; } .b-diode { fill: #c98a6a; opacity: 0.9; } .b-ring { fill: #222; }
 .b-lens { fill: color-mix(in srgb, var(--c) 38%, #2c2526); stroke: color-mix(in srgb, var(--c) 45%, #000); stroke-width: 0.08; }
@@ -3075,7 +3076,8 @@ const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pi
 const legs = it => it.p ? [it.p[0], it.p[it.p.length - 1]]
   : shape(it.t).map(([x, y]) => { const q = turn(x, y, it.r || 0); return [it.x + q[0], it.y + q[1]]; });
 
-/* A board: n columns. Seen from its first hole, rows 0 1 and 18 19 are the supply rails (+ -), 4 to 8 are a to e, 11 to 15 are f to j. */
+/* A board: n columns. Seen from its first hole, rows 0 1 and 18 19 are the supply rails (+ -), 4 to 8 are a to e, 11 to 15 are f to j.
+   rail: true is a pair of rails on its own, rail: false a board without rails. The rows keep their numbers in both. */
 const railHole = (n, c) => { const k = c - (n > 40 ? 2 : 1); return k >= 0 && k % 6 < 5 && k < (n > 40 ? 59 : 29); };
 const local = (b, x, y) => turn(x - b.x, y - b.y, (4 - (b.r || 0)) % 4);
 // Parts that stand beside the board have terminals of their own, which take any number of wires
@@ -3086,12 +3088,12 @@ function strip(b, x, y) {
   if (c < 0 || c >= b.n || q < 0 || q > (b.rail ? 1 : 19)) return null;      // a rail on its own has only its two rows
   if (q >= 4 && q <= 8) return `${b.id}:${c}a`;
   if (q >= 11 && q <= 15) return `${b.id}:${c}f`;
-  return (q < 2 || q > 17) && railHole(b.n, c) ? `${b.id}:r${q}` : null;
+  return b.rail !== false && (q < 2 || q > 17) && railHole(b.n, c) ? `${b.id}:r${q}` : null;
 }
-// All holes of a strip
+// All holes of a strip. None if this board has no such rail
 function holes(b, key) {
   const k = key.slice(b.id.length + 1), rail = k[0] === 'r', at = (c, q) => { const p = turn(c, q, b.r || 0); return [b.x + p[0], b.y + p[1]]; };
-  return rail ? range(b.n).filter(c => railHole(b.n, c)).map(c => at(c, +k.slice(1))) : range(5).map(i => at(parseInt(k, 10), (k.endsWith('a') ? 4 : 11) + i));
+  return rail ? range(b.n).map(c => at(c, +k.slice(1))).filter(([x, y]) => strip(b, x, y) === key) : range(5).map(i => at(parseInt(k, 10), (k.endsWith('a') ? 4 : 11) + i));
 }
 
 /* ---------- How current follows voltage ----------
@@ -4132,6 +4134,7 @@ function explain(b, id) {
   if (!it) return [];
   if (it.t === 'label') return ['A label. It changes nothing in the circuit.'];
   if (it.t === 'wire') return [...(b.at(...it.p[0], place) && b.at(...it.p[it.p.length - 1], place) ? [] : ['One end of this wire is not plugged in.']), ...explainNet(b, b.nets.get(b.at(...it.p[0], place) || id + '.0'), pre)];
+  if (it.t === 'board' && it.rail === false) return ['The holes are joined inside the board: in rows of five on each side of the gap. The gap separates the two halves. This board has no rails, so + and − need rows of their own, or a power rail beside it.'];
   if (it.t === 'board') return ['The holes are joined inside the board: in rows of five on each side of the gap, and along the four rails. The gap separates the two halves. Rails at the top and at the bottom are separate, and so are the rails of the next board.'];
   if (!p) return [];
   if (p.dead) return [`{${id}} is dead. It got hotter than ${p.heat[4]} °C. Replace it, and take away the reason first, or the next one dies as well.`];
@@ -4859,7 +4862,7 @@ const byId = (boards, k) => boards.find(b => b.id === k.slice(0, k.lastIndexOf('
    The rectangle a part covers, before it is turned: [left, top, right, bottom] from its first leg */
 function frame(it) {
   const c = CHIPS[it.t], m = MODULES[it.t];
-  if (it.t === 'board') return [-1, -1, it.n, it.rail ? 2 : 20];
+  if (it.t === 'board') return it.rail === false ? [-1, 2, it.n, 17] : [-1, -1, it.n, it.rail ? 2 : 20];
   if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, 0.25 - c.deep, c.pins.length / 2 - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
   return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
@@ -4902,7 +4905,7 @@ function fits(others, moving) {
 const STEPS = [-2, -1, 0, 1, 2].flatMap(u => [-3, -2, -1, 0, 1, 2, 3].map(v => [u, v])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 function nudge(others, moving, rails) {
   const one = moving[0], bs = boardsOf(moving), go = ([u, v]) => moving.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }), here = boardsOf(others); let tries = [];
-  if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + 21], [o.x, o.y - 21]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
+  if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + frame(o)[3] - frame(b)[1]], [o.x, o.y + frame(o)[1] - frame(b)[3]]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
   else if (moving.length === 1 && !one.p && !posts(one) && legs(one).length) {
     const strips = d => legs(go(d)[0]).map(([x, y]) => hole(here, x, y)), shared = d => { const k = strips(d); return k.length - new Set(k).size; };
     tries = STEPS.filter(d => strips(d).every(Boolean)); if (tries[0] + '' !== '0,0') tries.sort((p, q) => shared(p) - shared(q));
@@ -4996,9 +4999,14 @@ function namer(items) {
 // Boards take along what is plugged into them. Returns the ids that move as a whole, and the ends of wires that move alone: id -> [first end, last end]
 function along(items, ids) {
   const boards = items.filter(i => i.t === 'board' && ids.has(i.id)), all = new Set(ids), ends = new Map(), post = terminals(items.filter(i => ids.has(i.id)));
+  const others = items.filter(i => i.t === 'board' && !ids.has(i.id)), fixed = terminals(items.filter(i => !ids.has(i.id)));
+  const plugged = ([x, y]) => !!hole(boards, x, y) || post.has(key(x, y));
+  // An end that lies loose on the table goes along, and so do wires joined with it there. But where one of them leads to something that stays, the point stays as well.
+  const tied = items.filter(i => i.p && !all.has(i.id)).map(i => legs(i).map(q => plugged(q) ? 'goes' : hole(others, ...q) || fixed.has(key(...q)) ? 'stays' : key(...q))), stays = new Set(['stays']), goes = new Set(['goes']);
+  for (const set of [stays, goes]) for (let n = -1; n !== set.size;) { n = set.size; for (const [a, b] of tied) for (const [p, q] of [[a, b], [b, a]]) if (set.has(p) && q !== 'goes' && !stays.has(q)) set.add(q); }
   for (const it of items) {
     if (all.has(it.id) || it.t === 'board') continue;
-    const on = legs(it).map(([x, y]) => !!hole(boards, x, y) || !!it.p && post.has(key(x, y)));
+    const on = legs(it).map(q => it.p ? plugged(q) || goes.has(key(...q)) : !!hole(boards, ...q));
     if (it.p) { if (on[0] && on[1]) all.add(it.id); else if (on[0] || on[1]) ends.set(it.id, on); } else if (on.length && on.every(Boolean) && !posts(it)) all.add(it.id);
   }
   return { all, ends };
@@ -5063,7 +5071,7 @@ function seat(others, moving, rails, rough) {                                  /
     const p = [...it.p]; let moved = false;
     rails[n].forEach((on, end) => {
       if (!on) return; const at = end ? p.length - 1 : 0, [x, y] = p[at], [u0, v0] = p[p.length - 1 - at], far = ([u, v]) => Math.abs(u - x) + Math.abs(v - y) + (Math.abs(u - u0) + Math.abs(v - v0)) / 1000;     // of two holes that are equally near, the one towards the other end
-      const b = boards.find(b => { const [c, q] = local(b, x, y); return c >= 0 && c < b.n && (many ? q >= 0 && q <= 19 : [0, 1, 18, 19].includes(q)); }) || home; if (!b) return;
+      const b = boards.find(b => face([b], x, y) && (many || [0, 1, 18, 19].includes(local(b, x, y)[1]))) || home; if (!b) return;
       const to = holes(b, `${b.id}:${many ? on : 'r' + local(b, x, y)[1]}`).filter(([u, v]) => !taken.has(key(u, v))).sort((s, t) => far(s) - far(t))[0]; if (to) { moved ||= to[0] !== x || to[1] !== y; p[at] = to; taken.set(key(...to), it.id); }
     });
     return !moved ? it : { ...it, p: it.t === 'wire' && !rough ? route([...others, ...moving], p[0], p[p.length - 1], it.id) : [p[0], p[p.length - 1]] };
@@ -5120,7 +5128,7 @@ function check(list) {
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
     values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
-    if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (i.rail === true) n.rail = true; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
+    if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (typeof i.rail === 'boolean') n.rail = i.rail; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
     if (CHIPS[i.t]?.bytes) { n.data = {}; for (const [a, v] of Object.entries(i.data || {})) if (+a >= 0 && +a < CHIPS[i.t].bytes && Number.isInteger(+a) && Number.isInteger(v) && v >= 0 && v < 255) n.data[+a] = v; }
     if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
     if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
@@ -5242,7 +5250,7 @@ function benchPart(root) {
   function size() { const r = svg.getBoundingClientRect(); return { w: r.width || 900, h: r.height || 560, left: r.left || 0, top: r.top || 0 }; }
   function box() { const { w, h } = size(); return [view.cx - w / 2 / view.z, view.cy - h / 2 / view.z, w / view.z, h / view.z]; }
   function grid(e) { const { left, top } = size(), [x, y] = box(); return [x + (e.clientX - left) / view.z, y + (e.clientY - top) / view.z]; }
-  function setView() { svg.setAttribute('viewBox', box().map(v => +v.toFixed(3)).join(' ')); svg.classList.toggle('far', view.z < 9); }
+  function setView() { svg.setAttribute('viewBox', box().map(v => +v.toFixed(3)).join(' ')); svg.classList.toggle('far', view.z < 9); svg.style.setProperty('--wirename', clamp(12 / view.z, 0.66, 2.4) + 'px'); }       // names of wires stay readable from far away
   function zoom(f, at) { const old = view.z; view.z = clamp(view.z * f, 2, 60); if (at) { view.cx = at[0] + (view.cx - at[0]) * old / view.z; view.cy = at[1] + (view.cy - at[1]) * old / view.z; } setView(); }
   function fit() {
     const bodies = items.map(L.body), { w, h } = size(); if (!bodies.length) { view.cx = 30; view.cy = 10; view.z = clamp(w / 86, 2, 14); return setView(); }       // room for a breadboard with a supply beside it
@@ -5280,7 +5288,7 @@ function benchPart(root) {
   const draw = new Map();          // id -> that, with the item it shows
   const holeCache = new Map();
   function holesOf(bd) {
-    const size = bd.n + (bd.rail ? 'rail' : ''); if (holeCache.has(size)) return holeCache.get(size);
+    const size = bd.n + ' ' + bd.rail; if (holeCache.has(size)) return holeCache.get(size);
     let d = ''; const at = { ...bd, x: 0, y: 0, r: 0 };
     for (let c = 0; c < bd.n; c++) for (let q = 0; q < 20; q++) if (S.strip(at, c, q)) d += `M${c - 0.17} ${q - 0.17}h.34v.34h-.34z`;
     holeCache.set(size, d); return d;
@@ -5294,8 +5302,9 @@ function benchPart(root) {
       for (const [y, t] of [[0, '+'], [1, '−']]) for (const x of [-0.6, n - 0.42]) labels.append(text(x, y + 0.22, '', t));
       g.append(s('path', { d: holesOf(it), class: 'b-holes' }), labels); return { g };
     }
-    g.append(s('rect', { x: -1, y: -1, width: n + 1, height: 21, rx: 0.5, class: 'b-boardface' }), s('rect', { x: -1, y: 9.25, width: n + 1, height: 0.5, class: 'b-gap' }));
-    for (const [y, c] of [[-0.55, 'plus'], [1.55, 'minus'], [17.45, 'plus'], [19.55, 'minus']]) g.append(s('line', { x1: 0, x2: n - 1, y1: y, y2: y, class: 'b-rail ' + c }));
+    const [, top, , low] = L.frame(it);
+    g.append(s('rect', { x: -1, y: top, width: n + 1, height: low - top, rx: 0.5, class: 'b-boardface' }), s('rect', { x: -1, y: 9.25, width: n + 1, height: 0.5, class: 'b-gap' }));
+    if (it.rail !== false) for (const [y, c] of [[-0.55, 'plus'], [1.55, 'minus'], [17.45, 'plus'], [19.55, 'minus']]) g.append(s('line', { x1: 0, x2: n - 1, y1: y, y2: y, class: 'b-rail ' + c }));
     for (let c = 0; c < n; c++) if (!c || c % 5 === 4) for (const y of [3.15, 16.55]) labels.append(text(c, y, '', c + 1));
     for (const [q, name] of Object.entries(ROWNAME)) for (const x of [-0.6, n - 0.42]) labels.append(text(x, +q + 0.22, '', name.slice(-1)));
     g.append(s('path', { d: holesOf(it), class: 'b-holes' }), labels);
@@ -5332,7 +5341,7 @@ function benchPart(root) {
     if (it.text) {                                                    // its name, along the longest straight piece and just above it, so that neighbours one hole apart stay readable
       const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
       const [[x, y], [u, v]] = [it.p[k], it.p[k + 1]], up = Math.abs(v - y) > Math.abs(u - x);
-      g.append(name = text(0, -0.36, 'b-name', it.text, { 'text-anchor': 'middle', transform: `translate(${(x + u) / 2} ${(y + v) / 2})${up ? ' rotate(-90)' : ''}` }));
+      g.append(name = text(0, -0.36, 'b-name b-wirename', it.text, { 'text-anchor': 'middle', transform: `translate(${(x + u) / 2} ${(y + v) / 2})${up ? ' rotate(-90)' : ''}` }));
     }
     return { g, line, name, at: it.p[0] };
   }
@@ -5791,7 +5800,7 @@ function benchPart(root) {
   const keep = (id, text) => h('label', { class: 'b-check' }, h('input', { type: 'checkbox', checked: held.has(id), onchange: e => { if (e.target.checked) held.add(id); else held.delete(id); flip(id, e.target.checked); } }), text);
   /* How to use each kind of part: in the drawer when it is picked, and in the Part tab */
   const HOW = {
-    board: 'The five holes of a short row are joined inside. The gap in the middle separates the two halves. The long rails marked + and − carry the supply along the board.',
+    board: 'The five holes of a short row are joined inside. The gap in the middle separates the two halves. The long rails marked + and − carry the supply along the board. A board without rails has only the rows: put a power rail beside it, and it clicks on.',
     supply: 'Wire + to a red rail and − to a blue rail. Click the key on its case to switch it on or off. Set the volts in the Part tab; most chips want 5 V.',
     resistor: 'It limits the current. Either way round. Put its two legs in different rows. In front of an LED, 330 Ω is a good start. Change the value in the Part tab.',
     led: 'The leg marked + goes toward the supply or the output, the other leg toward −. Always put a resistor in the same path, or it burns.',
@@ -5878,7 +5887,7 @@ function benchPart(root) {
 
   /* ---------- The drawer ---------- */
   const DRAWER = [
-    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
+    ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Breadboard without rails, 630 holes', 'board', { n: 63, rail: false }], ['Half breadboard without rails, 300 holes', 'board', { n: 30, rail: false }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
     ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
     ['Parts', [...[220, 330, 1000, 4700, 10000, 68000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
       ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],

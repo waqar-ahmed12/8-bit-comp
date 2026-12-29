@@ -151,6 +151,7 @@ function explain(b, id) {
   if (!it) return [];
   if (it.t === 'label') return ['A label. It changes nothing in the circuit.'];
   if (it.t === 'wire') return [...(b.at(...it.p[0], place) && b.at(...it.p[it.p.length - 1], place) ? [] : ['One end of this wire is not plugged in.']), ...explainNet(b, b.nets.get(b.at(...it.p[0], place) || id + '.0'), pre)];
+  if (it.t === 'board' && it.rail === false) return ['The holes are joined inside the board: in rows of five on each side of the gap. The gap separates the two halves. This board has no rails, so + and − need rows of their own, or a power rail beside it.'];
   if (it.t === 'board') return ['The holes are joined inside the board: in rows of five on each side of the gap, and along the four rails. The gap separates the two halves. Rails at the top and at the bottom are separate, and so are the rails of the next board.'];
   if (!p) return [];
   if (p.dead) return [`{${id}} is dead. It got hotter than ${p.heat[4]} °C. Replace it, and take away the reason first, or the next one dies as well.`];
