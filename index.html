@@ -255,7 +255,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 
 /* the open bench */
 :root { --led-red: #ff3b2f; --led-green: #2fd35a; --led-yellow: #ffd21f; --led-blue: #3b8bff; --led-white: #fffbe8;
-  --wire-red: #d8261c; --wire-black: #22282c; --wire-blue: #2a63c9; --wire-green: #1f9a46; --wire-yellow: #e3b50c; --wire-orange: #e8730c; --wire-white: #e9eef0; --wire-purple: #7b3fb5; --wire-gray: #8d979d; --wire-brown: #80502c; }
+  --wire-red: #d8261c; --wire-black: #22282c; --wire-blue: #2a63c9; --wire-green: #1f9a46; --wire-yellow: #e3b50c; --wire-orange: #e8730c; --wire-white: #ffffff; --wire-purple: #7b3fb5; --wire-gray: #8d979d; --wire-brown: #80502c; }
 .b-head { display: flex; align-items: baseline; gap: 12px; min-width: 0; } .b-proj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-family: var(--label); }
 .b-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; } .b-tools .bar { gap: 6px; } .b-slot { margin-left: auto; min-width: 0; } .b-slot select { width: 124px; } .b-tools button { padding-inline: 10px; }
 .b-stage { position: relative; min-height: 0; border-radius: 8px; overflow: hidden; background: light-dark(#d9cfbd, #2a2620); }
@@ -318,6 +318,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-lens { fill: color-mix(in srgb, var(--c) 38%, #2c2526); stroke: color-mix(in srgb, var(--c) 45%, #000); stroke-width: 0.08; }
 .b-on { pointer-events: none; } .b-bright { fill: color-mix(in srgb, var(--c) 78%, #fff); stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-width: 0.06; } .b-rays { fill: none; stroke: var(--c); stroke-width: 0.13; stroke-linecap: round; }
 .b-wire { fill: none; stroke: var(--w); stroke-width: 0.34; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0.06px 0.06px light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.75))); }
+.b-wireedge { fill: none; stroke: #1d2930; stroke-width: 0.56; stroke-linecap: round; stroke-linejoin: round; } .b-item.sel .b-wireedge { stroke-width: 0.72; }
 .b-wirehit { fill: none; stroke: transparent; stroke-width: 0.9; stroke-linecap: round; }
 .b-wire.lv-high { stroke-width: 0.5; stroke: color-mix(in srgb, var(--w) 40%, #ff2a1a); } .b-wire.lv-low { stroke-width: 0.18; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); } .b-wire.lv-between { stroke: color-mix(in srgb, var(--w) 40%, #e3b50c); } .b-wire.lv-open { stroke-width: 0.24; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); stroke-dasharray: 0.35 0.65; }
 .b-wire.ghost { opacity: 0.6; stroke-dasharray: 0.6 0.3; }
@@ -4903,7 +4904,8 @@ function fits(others, moving) {
    first where no two legs share a strip: for a chip that is across the gap. [0, 0] if it fits where it is, however wrong that may be, or if there is no place nearby. */
 // A circuit of several parts (rails: from onRail) looks for the nearest place where every leg that was in a hole finds one again.
 const STEPS = [-2, -1, 0, 1, 2].flatMap(u => [-3, -2, -1, 0, 1, 2, 3].map(v => [u, v])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-function nudge(others, moving, rails) {
+// loose: this is a move, so wire ends may take other holes (see drop) if there is no place where all of them find their own.
+function nudge(others, moving, rails, loose) {
   const one = moving[0], bs = boardsOf(moving), go = ([u, v]) => moving.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }), here = boardsOf(others); let tries = [];
   if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + frame(o)[3] - frame(b)[1]], [o.x, o.y + frame(o)[1] - frame(b)[3]]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
   else if (moving.length === 1 && !one.p && !posts(one) && legs(one).length) {
@@ -4912,9 +4914,10 @@ function nudge(others, moving, rails) {
   }
   else if (rails && moving.length > 1 && !bs.length) {
     const lost = (list, which) => list.some((it, n) => legs(it).some(([x, y], e) => which(rails[n][e]) && !hole(here, x, y)));
-    return STEPS.find(d => { const at = go(d); if (lost(at, on => on === false)) return false; const put = seat(others, at, rails, true); return !lost(put, on => on !== null) && !fits(others, put); }) || [0, 0];
+    return STEPS.find(d => { const at = go(d); if (lost(at, on => on === false)) return false; const put = seat(others, at, rails, true); return !lost(put, on => on !== null) && !fits(others, put); })
+      || loose && STEPS.find(d => { const at = go(d); return !at.some((it, n) => it.t !== 'wire' && legs(it).some(([x, y], e) => rails[n][e] === false && !hole(here, x, y))) && !fits(others, drop(others, seat(others, at, rails, true), true)); }) || [0, 0];
   }
-  return tries.find(d => !fits(others, go(d))) || [0, 0];
+  return tries.find(d => !fits(others, loose ? drop(others, go(d), true) : go(d))) || [0, 0];
 }
 // A free hole for a wire that is meant for this point: the point itself, or the nearest free hole of the same strip. null: the strip is full.
 // Where a board has no hole, at the gaps of the rails for example, it is the nearest hole. The table is always free.
@@ -5019,7 +5022,21 @@ function change(items, ids, f, dr = 0) {
 // What was plugged into a rail stays plugged into it, also where the rail has a gap.
 function shift(items, ids, dx, dy) {
   const { all } = along(items, ids), mine = items.filter(i => all.has(i.id)), next = change(items, ids, (x, y) => [x + dx, y + dy]);
-  const now = new Map(seat(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)), onRail(items, mine)).map(i => [i.id, i])); return next.map(i => now.get(i.id) || i);
+  const rest = next.filter(i => !all.has(i.id)), now = new Map(drop(rest, seat(rest, next.filter(i => all.has(i.id)), onRail(items, mine))).map(i => [i.id, i])); return next.map(i => now.get(i.id) || i);
+}
+// After a move: a wire end that lands on a taken hole, or between the holes, takes a free one instead of stopping the move.
+// First one of the same strip, then the nearest row of five, and a rail only if nothing else is free. Ends that lie well stay, and are served first.
+function drop(others, moving, rough) {
+  const boards = boardsOf([...others, ...moving]), taken = used([...others, ...moving.filter(i => i.t !== 'wire')]), bad = [], out = new Map();
+  for (const it of moving) if (it.t === 'wire') legs(it).forEach(([x, y], e) => { const k = hole(boards, x, y); if (k ? taken.has(key(x, y)) : face(boards, x, y)) bad.push([it, e, x, y, k]); else if (k) taken.set(key(x, y), it.id); });
+  for (const [it, e, x, y, k] of bad) {
+    const b = k ? byId(boards, k) : face(boards, x, y), [l, t, r, d] = body(b), far = ([u, v]) => Math.hypot(u - x, v - y) + (/:r\d+$/.test(strip(b, u, v)) ? 1000 : 0), all = [];
+    for (let u = Math.ceil(l); u <= r; u++) for (let v = Math.ceil(t); v <= d; v++) if (strip(b, u, v)) all.push([u, v]);
+    const find = list => list.filter(q => !taken.has(key(...q))).sort((p, q) => far(p) - far(q))[0], to = k && find(holes(b, k)) || find(all); if (!to) continue;      // a full board: the move is refused as before
+    taken.set(key(...to), it.id); const p = [...(out.get(it.id) || it).p]; p[e ? p.length - 1 : 0] = to; out.set(it.id, { ...it, p });
+  }
+  const now = moving.map(i => out.get(i.id) || i); if (rough) return now;
+  return now.map(i => out.has(i.id) ? { ...i, p: route([...others, ...now], i.p[0], last(i), i.id) } : i);
 }
 // A quarter turn to the right about the middle of the selection. A single part takes the next turn in which it fits.
 function rotate(items, ids) {
@@ -5154,7 +5171,7 @@ function undump(text, size) {
   }
   return data;
 }
-return { dump, undump, frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
+return { dump, undump, frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, drop, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;
 
@@ -5337,7 +5354,8 @@ function benchPart(root) {
   }
   function drawWire(it) {
     const pts = it.p.map(q => q.join(',')).join(' '), g = shell(it, 'wire'), line = s('polyline', { points: pts, class: 'b-wire', style: `--w: var(--wire-${WIRE.includes(it.color) ? it.color : 'blue'})` }); let name;
-    g.append(s('polyline', { points: pts, class: 'b-wirehit' }), line, ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
+    g.append(s('polyline', { points: pts, class: 'b-wirehit' }), ...(it.color === 'white' ? [s('polyline', { points: pts, class: 'b-wireedge' })] : []), line,      // white on a cream board needs a dark edge
+      ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
     if (it.text) {                                                    // its name, along the longest straight piece and just above it, so that neighbours one hole apart stay readable
       const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
       const [[x, y], [u, v]] = [it.p[k], it.p[k + 1]], up = Math.abs(v - y) > Math.abs(u - x);
@@ -5591,12 +5609,18 @@ function benchPart(root) {
   function slide(d, dx, dy) {
     if (d.dx === dx && d.dy === dy) return; d.dx = dx; d.dy = dy;
     const moved = items.filter(i => d.all.has(i.id)).map(i => by(i, dx, dy)), rest = items.filter(i => !d.all.has(i.id));
-    d.rails ||= L.onRail(items, items.filter(i => d.all.has(i.id))); const [u, v] = L.nudge(rest, moved, d.rails), there = L.seat(rest, moved.map(i => by(i, u, v)), d.rails, true);
+    d.rails ||= L.onRail(items, items.filter(i => d.all.has(i.id))); const [u, v] = L.nudge(rest, moved, d.rails, true), there = L.drop(rest, L.seat(rest, moved.map(i => by(i, u, v)), d.rails, true), true);
     d.to = [dx + u, dy + v]; gDrag.setAttribute('transform', `translate(${dx} ${dy})`);
     gGhost.replaceChildren(outline(there, L.fits(rest, there)));
   }
   // End of a drag: the drawings go back to where the list says they are
   function putBack() { for (const g of [...gDrag.children]) settle(draw.get(g.getAttribute('data-id'))); gDrag.removeAttribute('transform'); gGhost.replaceChildren(); render(); }
+  // Which wires did not find their own hole after a move? Rails do not count: there every end stays on its rail
+  function strays(next, all, dx, dy) {
+    const list = items.filter(i => i.t === 'wire' && all.has(i.id)), rails = L.onRail(items, list);
+    const ids = list.filter((i, n) => { const now = next.find(q => q.id === i.id); return [[i.p[0], now.p[0]], [L.last(i), L.last(now)]].some(([a, z], e) => !rails[n][e] && (a[0] + dx !== z[0] || a[1] + dy !== z[1])); }).map(i => i.id);
+    return ids.length ? `Moved. ${H.list(ids)} took the nearest free hole. Check where ${ids.length > 1 ? 'they go' : 'it goes'}, or press Undo.` : '';
+  }
   const up = e => {
     touches.delete(e.pointerId); letGo();
     const d = drag; if (!d) return;
@@ -5609,7 +5633,7 @@ function benchPart(root) {
     if (d.what === 'move') putBack(); if (!next) return;
     const all = d.all || new Set([d.id]), why = d.what === 'bend' ? '' : L.fits(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)));
     if (why) { render(); return say2(plain(why)); }
-    commit(next, true);
+    const other = d.what === 'move' ? strays(next, all, ...d.to) : ''; commit(next, true); say2(other);
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('pointerleave', () => { hover = null; showPinout(); if (!drag) { gGhost.replaceChildren(); ghosted = ''; } });
@@ -5785,7 +5809,7 @@ function benchPart(root) {
     e.preventDefault();
     if (!sel.size) { view.cx += arrow[0] * 3; view.cy += arrow[1] * 3; return setView(); }
     const next = L.shift(items, sel, ...arrow), { all } = L.along(items, sel), why = L.fits(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)));
-    return why ? say2(plain(why)) : commit(next, true);
+    if (why) return say2(plain(why)); const other = strays(next, all, ...arrow); commit(next, true); say2(other);
   });
 
   /* ---------- The side panel: what is selected ---------- */

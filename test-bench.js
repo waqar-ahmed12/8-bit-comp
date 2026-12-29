@@ -21,6 +21,16 @@ function test(name, fn) {
 }
 
 /* ---------- The board ---------- */
+test('After a move a wire end takes a free hole instead of stopping the move', (ok, eq) => {
+  const w = (id, ...p) => ({ id, t: 'wire', color: 'blue', p }), bd = { id: 'B1', t: 'board', x: 0, y: 0, n: 63 }, go = (list, dx, dy) => { const l = [bd, ...list], ids = new Set(['W1', 'W2']), next = L.shift(l, ids, dx, dy); return [next, L.fits(next.filter(i => !ids.has(i.id)), next.filter(i => ids.has(i.id)))]; };
+  const end = (l, id) => { const i = l.find(q => q.id === id); return [i.p[0], L.last(i)]; }, W1 = w('W1', [5, 30], [9, 30]);
+  let [l, why] = go([W1], 0, -26); eq([why, end(l, 'W1')], ['', [[5, 4], [9, 4]]], 'its own holes if they are free');
+  [l, why] = go([W1, w('W3', [5, 4], [20, 4])], 0, -26); eq([why, end(l, 'W1')], ['', [[5, 5], [9, 4]]], 'a taken hole: the next one of the same row');
+  [l, why] = go([W1, ...[4, 5, 6, 7, 8].map((y, k) => w('W' + (k + 3), [5, y], [30 + k, 4]))], 0, -26); eq([why, end(l, 'W1')[0][1]], ['', 4], 'a full row: the row beside it'); eq(Math.abs(end(l, 'W1')[0][0] - 5), 1);
+  [l, why] = go([W1], 0, -20); eq([why, end(l, 'W1').every(q => /:\d+[af]$/.test(L.hole([bd], ...q)))], ['', true], 'in the gap: a row of five');
+  [l, why] = go([W1, w('W2', [5, 31], [9, 31]), w('W3', [5, 4], [20, 4])], 0, -26); eq(why, ''); eq(new Set([...end(l, 'W1'), ...end(l, 'W2')].map(String)).size, 4, 'never two in one hole'); eq(end(l, 'W2'), [[5, 5], [9, 5]], 'ends that lie well keep their place');
+  const half = { ...bd, id: 'B2', x: 65, y: 1, n: 30 }, rest = [bd, w('W3', [54, 4], [59, 4])], moved = [half, w('W1', [68, 5], [55, 5])]; eq([L.nudge(rest, moved), L.nudge(rest, moved, null, true)], [[0, 0], [-1, -1]], 'a board clicks on although a wire end needs another hole');
+});
 test('A board that moves takes loose wire ends along', (ok, eq) => {
   const w = (id, ...p) => ({ id, t: 'wire', color: 'blue', p }), bd = (id, y) => ({ id, t: 'board', x: 0, y, n: 63 });
   const all = [bd('B1', 0), bd('B2', 40), w('W1', [5, 4], [-6, 4]), w('W2', [6, 5], [-6, 30]), w('W3', [-6, 30], [5, 44]), w('W4', [7, 6], [-9, 6]), w('W5', [-9, 6], [-9, 12]), w('W6', [-20, 4], [-20, 9]), w('W7', [8, 7], [8, 45])];

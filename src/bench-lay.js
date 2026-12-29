@@ -53,7 +53,8 @@ function fits(others, moving) {
    first where no two legs share a strip: for a chip that is across the gap. [0, 0] if it fits where it is, however wrong that may be, or if there is no place nearby. */
 // A circuit of several parts (rails: from onRail) looks for the nearest place where every leg that was in a hole finds one again.
 const STEPS = [-2, -1, 0, 1, 2].flatMap(u => [-3, -2, -1, 0, 1, 2, 3].map(v => [u, v])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-function nudge(others, moving, rails) {
+// loose: this is a move, so wire ends may take other holes (see drop) if there is no place where all of them find their own.
+function nudge(others, moving, rails, loose) {
   const one = moving[0], bs = boardsOf(moving), go = ([u, v]) => moving.map(i => i.p ? { ...i, p: i.p.map(([x, y]) => [x + u, y + v]) } : { ...i, x: i.x + u, y: i.y + v }), here = boardsOf(others); let tries = [];
   if (bs.length === 1 && !bs[0].r) { const b = bs[0]; for (const o of here) if (!o.r) for (const [x, y] of [[o.x + o.n + 1, o.y], [o.x - b.n - 1, o.y], [o.x, o.y + frame(o)[3] - frame(b)[1]], [o.x, o.y + frame(o)[1] - frame(b)[3]]]) if (Math.abs(x - b.x) < 5 && Math.abs(y - b.y) < 5) tries.push([x - b.x, y - b.y]); }
   else if (moving.length === 1 && !one.p && !posts(one) && legs(one).length) {
@@ -62,9 +63,10 @@ function nudge(others, moving, rails) {
   }
   else if (rails && moving.length > 1 && !bs.length) {
     const lost = (list, which) => list.some((it, n) => legs(it).some(([x, y], e) => which(rails[n][e]) && !hole(here, x, y)));
-    return STEPS.find(d => { const at = go(d); if (lost(at, on => on === false)) return false; const put = seat(others, at, rails, true); return !lost(put, on => on !== null) && !fits(others, put); }) || [0, 0];
+    return STEPS.find(d => { const at = go(d); if (lost(at, on => on === false)) return false; const put = seat(others, at, rails, true); return !lost(put, on => on !== null) && !fits(others, put); })
+      || loose && STEPS.find(d => { const at = go(d); return !at.some((it, n) => it.t !== 'wire' && legs(it).some(([x, y], e) => rails[n][e] === false && !hole(here, x, y))) && !fits(others, drop(others, seat(others, at, rails, true), true)); }) || [0, 0];
   }
-  return tries.find(d => !fits(others, go(d))) || [0, 0];
+  return tries.find(d => !fits(others, loose ? drop(others, go(d), true) : go(d))) || [0, 0];
 }
 // A free hole for a wire that is meant for this point: the point itself, or the nearest free hole of the same strip. null: the strip is full.
 // Where a board has no hole, at the gaps of the rails for example, it is the nearest hole. The table is always free.
@@ -169,7 +171,21 @@ function change(items, ids, f, dr = 0) {
 // What was plugged into a rail stays plugged into it, also where the rail has a gap.
 function shift(items, ids, dx, dy) {
   const { all } = along(items, ids), mine = items.filter(i => all.has(i.id)), next = change(items, ids, (x, y) => [x + dx, y + dy]);
-  const now = new Map(seat(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)), onRail(items, mine)).map(i => [i.id, i])); return next.map(i => now.get(i.id) || i);
+  const rest = next.filter(i => !all.has(i.id)), now = new Map(drop(rest, seat(rest, next.filter(i => all.has(i.id)), onRail(items, mine))).map(i => [i.id, i])); return next.map(i => now.get(i.id) || i);
+}
+// After a move: a wire end that lands on a taken hole, or between the holes, takes a free one instead of stopping the move.
+// First one of the same strip, then the nearest row of five, and a rail only if nothing else is free. Ends that lie well stay, and are served first.
+function drop(others, moving, rough) {
+  const boards = boardsOf([...others, ...moving]), taken = used([...others, ...moving.filter(i => i.t !== 'wire')]), bad = [], out = new Map();
+  for (const it of moving) if (it.t === 'wire') legs(it).forEach(([x, y], e) => { const k = hole(boards, x, y); if (k ? taken.has(key(x, y)) : face(boards, x, y)) bad.push([it, e, x, y, k]); else if (k) taken.set(key(x, y), it.id); });
+  for (const [it, e, x, y, k] of bad) {
+    const b = k ? byId(boards, k) : face(boards, x, y), [l, t, r, d] = body(b), far = ([u, v]) => Math.hypot(u - x, v - y) + (/:r\d+$/.test(strip(b, u, v)) ? 1000 : 0), all = [];
+    for (let u = Math.ceil(l); u <= r; u++) for (let v = Math.ceil(t); v <= d; v++) if (strip(b, u, v)) all.push([u, v]);
+    const find = list => list.filter(q => !taken.has(key(...q))).sort((p, q) => far(p) - far(q))[0], to = k && find(holes(b, k)) || find(all); if (!to) continue;      // a full board: the move is refused as before
+    taken.set(key(...to), it.id); const p = [...(out.get(it.id) || it).p]; p[e ? p.length - 1 : 0] = to; out.set(it.id, { ...it, p });
+  }
+  const now = moving.map(i => out.get(i.id) || i); if (rough) return now;
+  return now.map(i => out.has(i.id) ? { ...i, p: route([...others, ...now], i.p[0], last(i), i.id) } : i);
 }
 // A quarter turn to the right about the middle of the selection. A single part takes the next turn in which it fits.
 function rotate(items, ids) {
@@ -304,6 +320,6 @@ function undump(text, size) {
   }
   return data;
 }
-return { dump, undump, frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
+return { dump, undump, frame, nameSide, body, hole, used, terminals, fits, nudge, free, route, tidy, lay, bend, namer, along, shift, drop, rotate, boxed, withWiring, copy, onRail, seat, beside, block, circuit, below, unpack, check, limit, LIMIT, boardsOf, last };
 })(BenchSim, BenchHelp);
 if (typeof module !== 'undefined') module.exports = BenchLay;

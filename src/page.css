@@ -247,7 +247,7 @@ details summary { cursor: pointer; font-family: var(--label); padding: 8px 0; } 
 
 /* the open bench */
 :root { --led-red: #ff3b2f; --led-green: #2fd35a; --led-yellow: #ffd21f; --led-blue: #3b8bff; --led-white: #fffbe8;
-  --wire-red: #d8261c; --wire-black: #22282c; --wire-blue: #2a63c9; --wire-green: #1f9a46; --wire-yellow: #e3b50c; --wire-orange: #e8730c; --wire-white: #e9eef0; --wire-purple: #7b3fb5; --wire-gray: #8d979d; --wire-brown: #80502c; }
+  --wire-red: #d8261c; --wire-black: #22282c; --wire-blue: #2a63c9; --wire-green: #1f9a46; --wire-yellow: #e3b50c; --wire-orange: #e8730c; --wire-white: #ffffff; --wire-purple: #7b3fb5; --wire-gray: #8d979d; --wire-brown: #80502c; }
 .b-head { display: flex; align-items: baseline; gap: 12px; min-width: 0; } .b-proj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-family: var(--label); }
 .b-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; } .b-tools .bar { gap: 6px; } .b-slot { margin-left: auto; min-width: 0; } .b-slot select { width: 124px; } .b-tools button { padding-inline: 10px; }
 .b-stage { position: relative; min-height: 0; border-radius: 8px; overflow: hidden; background: light-dark(#d9cfbd, #2a2620); }
@@ -310,6 +310,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-lens { fill: color-mix(in srgb, var(--c) 38%, #2c2526); stroke: color-mix(in srgb, var(--c) 45%, #000); stroke-width: 0.08; }
 .b-on { pointer-events: none; } .b-bright { fill: color-mix(in srgb, var(--c) 78%, #fff); stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-width: 0.06; } .b-rays { fill: none; stroke: var(--c); stroke-width: 0.13; stroke-linecap: round; }
 .b-wire { fill: none; stroke: var(--w); stroke-width: 0.34; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0.06px 0.06px light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.75))); }
+.b-wireedge { fill: none; stroke: #1d2930; stroke-width: 0.56; stroke-linecap: round; stroke-linejoin: round; } .b-item.sel .b-wireedge { stroke-width: 0.72; }
 .b-wirehit { fill: none; stroke: transparent; stroke-width: 0.9; stroke-linecap: round; }
 .b-wire.lv-high { stroke-width: 0.5; stroke: color-mix(in srgb, var(--w) 40%, #ff2a1a); } .b-wire.lv-low { stroke-width: 0.18; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); } .b-wire.lv-between { stroke: color-mix(in srgb, var(--w) 40%, #e3b50c); } .b-wire.lv-open { stroke-width: 0.24; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); stroke-dasharray: 0.35 0.65; }
 .b-wire.ghost { opacity: 0.6; stroke-dasharray: 0.6 0.3; }

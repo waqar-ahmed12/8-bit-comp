@@ -177,7 +177,8 @@ function benchPart(root) {
   }
   function drawWire(it) {
     const pts = it.p.map(q => q.join(',')).join(' '), g = shell(it, 'wire'), line = s('polyline', { points: pts, class: 'b-wire', style: `--w: var(--wire-${WIRE.includes(it.color) ? it.color : 'blue'})` }); let name;
-    g.append(s('polyline', { points: pts, class: 'b-wirehit' }), line, ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
+    g.append(s('polyline', { points: pts, class: 'b-wirehit' }), ...(it.color === 'white' ? [s('polyline', { points: pts, class: 'b-wireedge' })] : []), line,      // white on a cream board needs a dark edge
+      ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
     if (it.text) {                                                    // its name, along the longest straight piece and just above it, so that neighbours one hole apart stay readable
       const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
       const [[x, y], [u, v]] = [it.p[k], it.p[k + 1]], up = Math.abs(v - y) > Math.abs(u - x);
@@ -431,12 +432,18 @@ function benchPart(root) {
   function slide(d, dx, dy) {
     if (d.dx === dx && d.dy === dy) return; d.dx = dx; d.dy = dy;
     const moved = items.filter(i => d.all.has(i.id)).map(i => by(i, dx, dy)), rest = items.filter(i => !d.all.has(i.id));
-    d.rails ||= L.onRail(items, items.filter(i => d.all.has(i.id))); const [u, v] = L.nudge(rest, moved, d.rails), there = L.seat(rest, moved.map(i => by(i, u, v)), d.rails, true);
+    d.rails ||= L.onRail(items, items.filter(i => d.all.has(i.id))); const [u, v] = L.nudge(rest, moved, d.rails, true), there = L.drop(rest, L.seat(rest, moved.map(i => by(i, u, v)), d.rails, true), true);
     d.to = [dx + u, dy + v]; gDrag.setAttribute('transform', `translate(${dx} ${dy})`);
     gGhost.replaceChildren(outline(there, L.fits(rest, there)));
   }
   // End of a drag: the drawings go back to where the list says they are
   function putBack() { for (const g of [...gDrag.children]) settle(draw.get(g.getAttribute('data-id'))); gDrag.removeAttribute('transform'); gGhost.replaceChildren(); render(); }
+  // Which wires did not find their own hole after a move? Rails do not count: there every end stays on its rail
+  function strays(next, all, dx, dy) {
+    const list = items.filter(i => i.t === 'wire' && all.has(i.id)), rails = L.onRail(items, list);
+    const ids = list.filter((i, n) => { const now = next.find(q => q.id === i.id); return [[i.p[0], now.p[0]], [L.last(i), L.last(now)]].some(([a, z], e) => !rails[n][e] && (a[0] + dx !== z[0] || a[1] + dy !== z[1])); }).map(i => i.id);
+    return ids.length ? `Moved. ${H.list(ids)} took the nearest free hole. Check where ${ids.length > 1 ? 'they go' : 'it goes'}, or press Undo.` : '';
+  }
   const up = e => {
     touches.delete(e.pointerId); letGo();
     const d = drag; if (!d) return;
@@ -449,7 +456,7 @@ function benchPart(root) {
     if (d.what === 'move') putBack(); if (!next) return;
     const all = d.all || new Set([d.id]), why = d.what === 'bend' ? '' : L.fits(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)));
     if (why) { render(); return say2(plain(why)); }
-    commit(next, true);
+    const other = d.what === 'move' ? strays(next, all, ...d.to) : ''; commit(next, true); say2(other);
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('pointerleave', () => { hover = null; showPinout(); if (!drag) { gGhost.replaceChildren(); ghosted = ''; } });
@@ -625,7 +632,7 @@ function benchPart(root) {
     e.preventDefault();
     if (!sel.size) { view.cx += arrow[0] * 3; view.cy += arrow[1] * 3; return setView(); }
     const next = L.shift(items, sel, ...arrow), { all } = L.along(items, sel), why = L.fits(next.filter(i => !all.has(i.id)), next.filter(i => all.has(i.id)));
-    return why ? say2(plain(why)) : commit(next, true);
+    if (why) return say2(plain(why)); const other = strays(next, all, ...arrow); commit(next, true); say2(other);
   });
 
   /* ---------- The side panel: what is selected ---------- */
