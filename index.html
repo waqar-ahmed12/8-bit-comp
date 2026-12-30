@@ -318,7 +318,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-lens { fill: color-mix(in srgb, var(--c) 38%, #2c2526); stroke: color-mix(in srgb, var(--c) 45%, #000); stroke-width: 0.08; }
 .b-on { pointer-events: none; } .b-bright { fill: color-mix(in srgb, var(--c) 78%, #fff); stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-width: 0.06; } .b-rays { fill: none; stroke: var(--c); stroke-width: 0.13; stroke-linecap: round; }
 .b-wire { fill: none; stroke: var(--w); stroke-width: 0.34; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0.06px 0.06px light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.75))); }
-.b-wireedge { fill: none; stroke: #1d2930; stroke-width: 0.56; stroke-linecap: round; stroke-linejoin: round; } .b-item.sel .b-wireedge { stroke-width: 0.72; }
+.b-wireedge { fill: none; stroke: #1d2930; stroke-width: 0.56; stroke-linecap: round; stroke-linejoin: round; } .b-wireedge.light { stroke: #f3f1ea; } .b-item.sel .b-wireedge { stroke-width: 0.72; }
 .b-wirehit { fill: none; stroke: transparent; stroke-width: 0.9; stroke-linecap: round; }
 .b-wire.lv-high { stroke-width: 0.5; stroke: color-mix(in srgb, var(--w) 40%, #ff2a1a); } .b-wire.lv-low { stroke-width: 0.18; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); } .b-wire.lv-between { stroke: color-mix(in srgb, var(--w) 40%, #e3b50c); } .b-wire.lv-open { stroke-width: 0.24; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); stroke-dasharray: 0.35 0.65; }
 .b-wire.ghost { opacity: 0.6; stroke-dasharray: 0.6 0.3; }
@@ -334,6 +334,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-knob { fill: #444; stroke: #222; stroke-width: 0.06; } .b-knobline { stroke: #fff; stroke-width: 0.12; stroke-linecap: round; }
 .b-screen { font-family: var(--mono) !important; font-weight: 700; font-size: 1.3px; fill: #ff5a3c; text-anchor: middle; }
 .k-supply .b-case { fill: #3a4045; } .k-supply .b-postname { fill: #ddd; }
+.b-dip { fill: #1f5c99; } .b-dipslot { fill: #12304d; } .b-dipkey { fill: transparent; cursor: pointer; } .b-dipnum { font-size: 0.48px; fill: #fff; text-anchor: middle; } .b-dipon { font-size: 0.4px; text-anchor: start; }
 .b-switch { fill: #2f3437; } .b-slider { fill: #e7e2d4; } .k-switch, .k-button .b-cap-key { cursor: pointer; } .b-cap-key { fill: #222; stroke: #6a6f73; stroke-width: 0.1; } .b-cap-key.down { fill: #555; stroke: #aaa; r: 0.84px; }
 .b-paper { fill: #fffdf3; stroke: #d5ccb0; stroke-width: 0.06; } .b-label { font-size: 0.9px; fill: #222; }
 .b-item.sel > :first-child { filter: drop-shadow(0 0 0.25px var(--blue)) drop-shadow(0 0 0.25px var(--blue)); }
@@ -3072,7 +3073,9 @@ function defineModule(m) { MODULES[m.name] = m; }
    A part keeps the grid points of its legs. Whether a leg is connected follows only from what lies under it. */
 const turn = (x, y, r) => r === 1 ? [-y, x] : r === 2 ? [-x, -y] : r === 3 ? [y, -x] : [x, y];          // r quarter turns, clockwise
 const dip = (n, deep) => range(n).map(i => i < n / 2 ? [i, 0] : [n - 1 - i, -deep]);
-const LEGS = { switch: [[0, 0], [1, 0], [2, 0]], pot: [[0, 0], [1, 0], [2, 0]], button: [[0, 0], [2, 0], [0, -3], [2, -3]], supply: [[0, 0], [0, 3]] };
+// Rows of small switches in the case of a chip: how many. Slider 1 joins legs 1 and 16 (of 16), and its place is the lowest bit of the item's bits
+const DIPS = { dip4: 4, dip8: 8 };
+const LEGS = { dip4: dip(8, 3), dip8: dip(16, 3), switch: [[0, 0], [1, 0], [2, 0]], pot: [[0, 0], [1, 0], [2, 0]], button: [[0, 0], [2, 0], [0, -3], [2, -3]], supply: [[0, 0], [0, 3]] };
 const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pins.map((_, i) => [i, 0]) : dip(c.pins.length, c.deep) : m ? m.posts.map(p => [p[1], p[2]]) : LEGS[t] || []; };
 const legs = it => it.p ? [it.p[0], it.p[it.p.length - 1]]
   : shape(it.t).map(([x, y]) => { const q = turn(x, y, it.r || 0); return [it.x + q[0], it.y + q[1]]; });
@@ -3280,6 +3283,7 @@ class Part {
       this.blocks = []; if (d.run) this.gates.forEach((g, k) => { g.block = this.blocks[d.gates[k].block] ||= { part: this, kind: g.kind, ins: g.ins, gates: [], was: null, mem: null }; g.block.gates.push(g); });
     }
     if (it.t === 'switch') { this.pos = +!!it.on; this.contacts = [0, 1].map(k => ({ on: k === this.pos, e: null, run: 0 })); }
+    if (DIPS[it.t]) { this.pos = it.bits | 0; this.contacts = range(DIPS[it.t]).map(k => ({ on: !!(this.pos >> k & 1), e: null, run: 0 })); }
     if (it.t === 'button') { this.pos = +!!it.on; this.contacts = [{ on: !!it.on, e: null, run: 0 }]; }
   }
 }
@@ -3375,6 +3379,9 @@ class Bench {
       } else if (it.t === 'supply') {
         this.supplies.push(p);
         p.e = !p.dead && it.on !== false ? el('source', n[0], n[1], p, { v0: it.volts ?? 5 }) : null;
+      } else if (DIPS[it.t]) {
+        if (p.pos !== (it.bits | 0)) { p.pos = it.bits | 0; p.contacts.forEach((c, k) => { c.run++; c.on = !!(p.pos >> k & 1); }); }
+        p.contacts.forEach((c, k) => { c.e = el('contact', n[k], n[n.length - 1 - k], p, { on: c.on }); });
       } else if (p.contacts.length) {
         if (p.pos !== +!!it.on) { p.pos = +!!it.on; p.contacts.forEach((c, k) => { c.run++; c.on = it.t === 'button' ? !!it.on : k === p.pos; }); }
         p.contacts.forEach((c, k) => { c.e = el('contact', it.t === 'button' ? n[0] : n[1], it.t === 'button' ? n[1] : n[2 * k], p, { on: c.on }); });
@@ -3592,12 +3599,13 @@ class Bench {
     this.plan(t, set(on)); times.forEach((x, i) => this.plan(x, set(i % 2 ? on : !on)));
     return times[n - 1];
   }
-  flip(id, on) {
-    const p = this.parts.get(id); on = +!!on;
-    if (p.pos === on) return this.t;
-    p.pos = on;
-    const pre = id.slice(0, id.lastIndexOf('/') + 1), list = pre ? this.copies.get(pre).items : this.items, k = list.findIndex(i => i.id === id); list[k] = { ...list[k], on: !!on };       // so that it stays when the wiring is read again
-    if (p.t === 'button') return this.chatter(p.contacts[0], !!on, this.t);
+  // k: which slider of a DIP switch, from 0
+  flip(id, on, k = 0) {
+    const p = this.parts.get(id), many = DIPS[p.t]; on = +!!on;
+    const to = many ? p.pos & ~(1 << k) | on << k : on; if (p.pos === to) return this.t;
+    p.pos = to;
+    const pre = id.slice(0, id.lastIndexOf('/') + 1), list = pre ? this.copies.get(pre).items : this.items, at = list.findIndex(i => i.id === id); list[at] = { ...list[at], ...(many ? { bits: to } : { on: !!on }) };       // so that it stays when the wiring is read again
+    if (many || p.t === 'button') return this.chatter(p.contacts[k], !!on, this.t);
     this.chatter(p.contacts[1 - on], false, this.t, 1.5e6);                       // it first lets go of one side, then reaches the other
     return this.chatter(p.contacts[on], true, this.t + 2e6 + 2e6 * this.rnd());
   }
@@ -3654,7 +3662,7 @@ class Bench {
   // Count the changes on the net under the logic probe
   look() { const w = this.watch; if (!w || w.net === undefined) return; const l = this.level(w.net); if (l !== w.level && l !== 'between') { w.count++; w.level = l; } }
 }
-return { Bench, Solver, Element, curve, CHIPS, asNumber, asBits, defineChip, MODULES, defineModule, KIND, FAMILY, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
+return { Bench, Solver, Element, curve, CHIPS, asNumber, asBits, defineChip, MODULES, defineModule, KIND, FAMILY, DIPS, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
 })();
 const { defineChip, defineModule, asNumber, asBits } = BenchSim;
 if (typeof module !== 'undefined') module.exports = BenchSim;
@@ -3985,7 +3993,7 @@ defineChip({
 'use strict';
 /* bench-help.js: circuits as text, and the simulated state in words. No drawing here. */
 const BenchHelp = (S => {
-const { Bench, CHIPS, MODULES, legs, turn, curve, LED, OFF } = S;
+const { Bench, CHIPS, MODULES, DIPS, legs, turn, curve, LED, OFF } = S;
 
 /* ---------- A circuit as text ----------
    One part per line. "c12" is row c, column 12. T+ T- B+ B- are the rails at the top and at the bottom. "B2.c12" is on board B2.
@@ -3998,6 +4006,7 @@ const { Bench, CHIPS, MODULES, legs, turn, curve, LED, OFF } = S;
      cap C1 0.1 a12 a14     microfarads; the + leg first
      diode D2 a12 a14       current flows from the first leg to the second
      pot RV1 1000 b30 0.3   left leg in b30, turned to 30 %
+     dip8 S1 f3 10110000    leg 1 in f3; slider 1 first, 1 is on
      CLOCK K1 b40 10000     VCC in b40, OUT next to it, then GND; swings per second
      Probe1 X1 -20 4        a part with a circuit inside, at this grid point
      wire V1+ T+3                                                                  */
@@ -4021,6 +4030,7 @@ function parse(text) {
     else if (t === 'cap') items.push({ id, t, uf: +a[0], p: [spot(a[1]), spot(a[2])] });
     else if (t === 'diode') items.push({ id, t, p: [spot(a[0]), spot(a[1])] });
     else if (t === 'pot') { const [x, y] = spot(a[1]); items.push({ id, t, x, y, r: 0, ohm: +a[0], turn: +(a[2] ?? 0.5) }); }
+    else if (DIPS[t]) { const [x, y] = spot(a[0]); items.push({ id, t, x, y, r: 0, bits: [...(a[1] || '')].reduce((n, c, k) => n | +c << k, 0) }); }
     else if (MODULES[t]) items.push({ id, t, x: +a[0], y: +a[1], r: 0 });
     else { const [x, y] = spot(a[0]), turned = a.includes('turned'); items.push({ id, t, x: turned ? x + CHIPS[t].pins.length / 2 - 1 : x, y: turned ? y - CHIPS[t].deep : y, r: a.includes('quarter') ? 1 : turned ? 2 : 0, ...(t === 'CLOCK' ? { hz: +a[1] || 1 } : CHIPS[t] ? {} : { on: a.includes('on') }) }); }
   }
@@ -4051,9 +4061,10 @@ const amps = a => { a = Math.abs(a); return a >= 0.995 ? a.toFixed(1) + ' A' : a
 const ohms = r => r >= 1e6 ? +(r / 1e6).toPrecision(3) + ' MΩ' : r >= 1000 ? +(r / 1000).toPrecision(3) + ' kΩ' : +r.toPrecision(3) + ' Ω';
 const watts = w => w >= 1 ? w.toFixed(1) + ' W' : Math.round(w * 1000) + ' mW';
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-const NAME = { board: 'breadboard', supply: 'supply', led: 'LED', resistor: 'resistor', cap: 'capacitor', diode: 'diode', pot: 'potentiometer', switch: 'switch', button: 'button', wire: 'wire', label: 'label' };
+const NAME = { board: 'breadboard', supply: 'supply', led: 'LED', resistor: 'resistor', cap: 'capacitor', diode: 'diode', pot: 'potentiometer', switch: 'switch', dip4: 'DIP switch, 4 sliders', dip8: 'DIP switch, 8 sliders', button: 'button', wire: 'wire', label: 'label' };
 const LEG = { cap: ['the first leg (+)', 'the second leg'], diode: ['the anode', 'the cathode (at the ring)'], pot: ['the left leg', 'the middle leg', 'the right leg'], supply: ['+', '−'], led: ['the long leg (+)', 'the short leg (−)'], switch: ['the left leg', 'the middle leg', 'the right leg'], button: ['a left leg', 'a right leg', 'a left leg', 'a right leg'], resistor: ['one end', 'one end'] };
-const leg = (p, k) => p.chip ? `pin ${k + 1} (${p.chip.pins[k]}) of {${p.id}}` : MODULES[p.t] ? `the terminal ${MODULES[p.t].posts[k][0].replace('-', '−')} of {${p.id}}` : `${LEG[p.t][k]} of {${p.id}}`;
+const sliderAt = (p, k) => (k < DIPS[p.t] ? k : 2 * DIPS[p.t] - 1 - k) + 1;                 // the slider that a leg of a DIP switch belongs to
+const leg = (p, k) => DIPS[p.t] ? `a leg of slider ${sliderAt(p, k)} of {${p.id}}` : p.chip ? `pin ${k + 1} (${p.chip.pins[k]}) of {${p.id}}` : MODULES[p.t] ? `the terminal ${MODULES[p.t].posts[k][0].replace('-', '−')} of {${p.id}}` : `${LEG[p.t][k]} of {${p.id}}`;
 // Where a part or a wire is: X1/R1 is R1 inside the part X1
 function home(b, id) { const pre = id.slice(0, id.lastIndexOf('/') + 1), items = pre ? b.copies.get(pre)?.items || [] : b.items; return { pre, items, place: b.places.get(pre), it: items.find(i => i.id === id) }; }
 const inside = (id, pre) => id.startsWith(pre) && !id.slice(pre.length).includes('/');
@@ -4103,7 +4114,7 @@ function through(b, n, held) {
   const from = b.els.filter(e => (e.a === n || e.b === n) && e.own && !e.own.chip && (e.f === curve.contact && e.on || e.f === curve.ohm || e.f === curve.led && Math.abs(e.i) > 1e-5) && held[e.a === n ? e.b : e.a]).sort((p, q) => (p.r || 0.1) - (q.r || 0.1))[0];
   if (!from) { const m = b.on[n].find(m => b.parts.get(m.id)?.chip?.inside.some(q => q.includes(m.leg))); return m ? `The resistors inside {${m.id}} set it to two thirds of the supply.` : ''; }
   const o = look(b, from.a === n ? from.b : from.a, held), to = o.kind === 'ground' ? 'ground' : o.kind === 'plus' ? `+ (${volts(o.v)})` : o.kind === 'output' ? pinOf([...o.up, ...o.down][0]) : `a point at ${volts(o.v)}`, p = from.own;
-  return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
+  return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : DIPS[p.t] ? `Slider ${p.contacts.findIndex(c => c.e === from) + 1} of {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
 }
 
 // What a block reads: a pin that works both ways does not count while the block itself drives it
@@ -4173,6 +4184,7 @@ function explain(b, id) {
   }
   if (p.t === 'supply') return [!p.e ? 'It is switched off.' : `It is set to ${volts(p.e.v0)} and gives ${amps(p.amps)}.` + (p.amps > 1.9 ? ` That is all it can give, so its voltage has fallen to ${volts(v(0) - v(1))}. Somewhere there is a short circuit.` : ' It can give 2 A at most.'), ...warm];
   if (p.t === 'switch') return [`The middle leg is joined with the ${p.pos ? 'right' : 'left'} leg: ${volts(v(1))}. The ${p.pos ? 'left' : 'right'} leg is cut off.`];
+  if (DIPS[p.t]) { const on = p.contacts.flatMap((_, k) => p.pos >> k & 1 ? [k + 1] : []); return [`${!on.length ? 'All its sliders are off' : on.length > 1 ? `Sliders ${list(on)} are on` : `Slider ${on[0]} is on`}. A slider that is on joins the two legs above and below it. One that is off joins nothing.`]; }
   if (p.t === 'button') return [p.n[0] === p.n[1] ? 'Both sides are joined all the time, pressed or not. Its legs share a row of five, or a wire joins them.' : p.pos ? 'It is pressed: the left and the right legs are joined.' : 'It is not pressed. The two left legs are always joined, and so are the two right legs. Pressing joins left with right.'];
   if (p.t === 'pot') { const w = Math.max(0, Math.min(1, it.turn ?? 0.5)); return [`Its knob stands at ${Math.round(w * 100)} %: ${ohms(Math.max(5, w * it.ohm))} from the middle to the left leg, ${ohms(Math.max(5, (1 - w) * it.ohm))} to the right leg. The middle leg is at ${volts(v(1))}.`, ...warm]; }
   const i = p.e?.i || 0, across = v(0) - v(1);
@@ -4222,7 +4234,7 @@ function why(b, { paused } = {}) {
     if (p.t === 'supply') continue;
     const keys = spots(p.item), loose = keys.filter(k => !k).length, n = keys.length;
     if (loose) { odd.add(p.id); find('Is every part really plugged in?', `${loose === n ? 'No leg' : loose === 1 ? 'One leg' : `${loose} legs`} of {${p.id}} ${loose === n ? 'is' : loose === 1 ? 'is not' : 'are not'} in a hole.`, p.id); }
-    else if (p.chip && keys.every((k, i) => k === keys[n - 1 - i])) { odd.add(p.id); find('Look at how the chip sits on the board.', `{${p.id}} does not sit across the gap. Its two rows of pins share the same rows of five, so opposite pins are joined.`, p.id); }
+    else if ((p.chip || DIPS[p.t]) && keys.every((k, i) => k === keys[n - 1 - i])) { odd.add(p.id); find('Look at how the chip sits on the board.', `{${p.id}} does not sit across the gap. Its two rows of pins share the same rows of five, so opposite pins are joined.`, p.id); }
     else if (p.t === 'button' && p.n[0] === p.n[1]) { odd.add(p.id); find('Look at the legs of each part. Are they in different rows?', `{${p.id}} joins all the time: its left and right legs share a row of five. Turn it by a quarter.`, p.id); }
     else if (n === 2 && p.n[0] === p.n[1]) { odd.add(p.id); find('Look at the legs of each part. Are they in different rows?', `Both legs of {${p.id}} are joined by the board or by a wire, so the current goes around it.`, p.id); }
   }
@@ -4283,12 +4295,12 @@ function why(b, { paused } = {}) {
     if (b.on[g.node].length < 2 && (g.block || !g.ins.some(q => b.on[q.node].length > 1))) continue;           // a gate that nobody uses
     for (const q of g.ins) {
       if (told.has(q) || g.block && p.gates.some(o => o.node === q.node) && g.block.gates.every(o => o.next === OFF)) continue; told.add(q);     // a pin for both directions: open while the chip is switched off is as it should be
-      const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch');
+      const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch' || DIPS[m.p.t]), dip = by && DIPS[by.p.t], slider = dip && sliderAt(by.p, by.leg);
       if (by && told.has(by.p.id)) continue;
       if (r.kind === 'float' && g.block && !q.gates.some(o => matters(b, o.block, q, held))) continue;
       if (r.kind === 'float' && r.outs.some(o => o.open)) find('Can every output push its wire up?', explainNet(b, q.node).find(s => s.includes('can only pull down')) || '', p.id, r.outs.map(o => o.part.id));
       else if (r.kind === 'float' && q.ref >= 0) find('Is every input that matters connected?', by?.p.t === 'button' ? `Input ${pin(p, q.pin)} is open while the button {${by.p.id}} is not pressed, so it drifts. Add a resistor of about 10 kΩ from this row to +.` : `Input ${pin(p, q.pin)} is not connected to anything that holds it, so it drifts.`, p.id, by ? by.p.id : []);
-      else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
+      else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : dip ? `slider ${slider} of {${by.p.id}} ${by.p.pos >> slider - 1 & 1 ? 'is on, but its other leg leads nowhere' : 'is off'}` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : dip ? 'Add a resistor from this row: about 1 kΩ to − if the slider leads to +, or about 10 kΩ to + if it leads to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
       else if (r.level === 'between' && r.kind === 'held' && q.ref < 0) {
         const pull = b.els.find(e => e.f === curve.ohm && e.own && e.r > 2000 && (e.a === q.node || e.b === q.node));
         find('Measure the voltage at the inputs. Is it clearly below 0.8 V or above 2 V?', pull ? `Input ${pin(p, q.pin)} is at ${volts(r.v)}, neither low nor high. {${pull.own.id}} is too large: the input pushes a small current out, and ${ohms(pull.r)} are too much to pull it down. Take about 1 kΩ.` : `Input ${pin(p, q.pin)} is at ${volts(r.v)}, neither low nor high. Something loads this point too much.`, p.id, pull ? pull.own.id : wiresAt(b.at(...legs(p.item)[q.pin])));
@@ -4543,6 +4555,8 @@ function wired(t) {
     diode: on(...rails, 'diode D2 T+4 a4', 'resistor R1 330 c4 c9', 'led D1 red e9 e12', 'wire a12 T-12 black'),
     cap: on(...rails, 'resistor R1 10000 T+5 a5', 'cap C1 10 c5 c8', 'wire a8 T-8 black'),
     switch: on(...both, ...sw(1, 3), 'wire e4 g4 blue', ...out(4)),
+    dip4: on(...both, 'dip4 S1 f4 1010', 'wire a4 T+4 red', ...out(4)),
+    dip8: on(...both, 'dip8 S1 f4 10110000', 'wire a4 T+4 red', ...out(4)),
     pot: on(...both, 'pot RV1 10000 b3 0.9', 'wire a3 T-3 black', 'wire a5 T+5 red', 'wire e4 g4 blue', ...out(4)),
     button: on(...both, 'button P1 f4', 'wire a4 T+4 red', ...out(6)),
   }[t];
@@ -4853,7 +4867,7 @@ if (typeof module !== 'undefined') module.exports = BenchProbes;
 /* bench-lay.js: putting things on the bench. What fits where, how a wire is laid, moving, turning and copying with the wiring.
    Everything works on the list of items and returns a new one; nothing here is drawn or simulated. */
 const BenchLay = ((S, H) => {
-const { CHIPS, MODULES, legs, posts, strip, holes, turn, local } = S;
+const { CHIPS, MODULES, DIPS, legs, posts, strip, holes, turn, local } = S;
 const key = (x, y) => x + ',' + y, last = it => it.p[it.p.length - 1], boardsOf = items => items.filter(i => i.t === 'board');
 const hole = (boards, x, y) => { for (const b of boards) if (Math.abs(x - b.x) < 64 && Math.abs(y - b.y) < 64) { const k = strip(b, x, y); if (k) return k; } return null; };
 const face = (boards, x, y) => boards.find(b => { const [l, t, r, d] = body(b); return x > l && x < r && y > t && y < d; });             // the board under this point
@@ -4865,6 +4879,7 @@ function frame(it) {
   const c = CHIPS[it.t], m = MODULES[it.t];
   if (it.t === 'board') return it.rail === false ? [-1, 2, it.n, 17] : [-1, -1, it.n, it.rail ? 2 : 20];
   if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, 0.25 - c.deep, c.pins.length / 2 - 0.5, -0.25];
+  if (DIPS[it.t]) return [-0.5, -2.75, DIPS[it.t] - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
   return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
 }
@@ -4992,7 +5007,7 @@ function bend(p, k, at) {
 }
 
 /* ---------- Names ---------- */
-const LETTER = { board: 'B', supply: 'V', led: 'D', diode: 'D', resistor: 'R', cap: 'C', pot: 'RV', switch: 'S', button: 'P', wire: 'W', label: 'T', CLOCK: 'K' };
+const LETTER = { board: 'B', supply: 'V', led: 'D', diode: 'D', resistor: 'R', cap: 'C', pot: 'RV', switch: 'S', dip4: 'S', dip8: 'S', button: 'P', wire: 'W', label: 'T', CLOCK: 'K' };
 function namer(items) {
   const top = {}; for (const it of items) { const m = it.id.match(/^([A-Z]+)(\d+)$/); if (m) top[m[1]] = Math.max(top[m[1]] || 0, +m[2]); }
   return t => { const l = LETTER[t] || (MODULES[t] ? 'X' : 'U'); return l + (top[l] = (top[l] || 0) + 1); };
@@ -5144,10 +5159,10 @@ function check(list) {
     if (typeof i.t !== 'string' || !(Object.hasOwn(CHIPS, i.t) || Object.hasOwn(MODULES, i.t) || Object.hasOwn(LETTER, i.t))) throw Error(`This file uses a part that this bench does not have: ${String(i.t).slice(0, 30)}.`);
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
-    values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
+    values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g); if (DIPS[i.t]) n.bits = Number.isInteger(i.bits) ? i.bits & (1 << DIPS[i.t]) - 1 : 0;
     if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (typeof i.rail === 'boolean') n.rail = i.rail; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
     if (CHIPS[i.t]?.bytes) { n.data = {}; for (const [a, v] of Object.entries(i.data || {})) if (+a >= 0 && +a < CHIPS[i.t].bytes && Number.isInteger(+a) && Number.isInteger(v) && v >= 0 && v < 255) n.data[+a] = v; }
-    if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
+    if (typeof i.on === 'boolean') n.on = i.on; if (i.t === 'wire' && i.edge === false) n.edge = false; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
     if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
     out.push(n);
   }
@@ -5189,7 +5204,7 @@ function benchPart(root) {
 
   /* ---------- State ---------- */
   let items = [], dead = [], sel = new Set(), back = [], fwd = [], b = null, project = null;
-  let mode = 'select', kind = null, first = null, corners = [], redLead = null, color = '', speed = 1e6, running = false, frameId = 0, lastFrame = 0, pace = 1, lastPace = 1, heavy = '', clip = null, showLevels = false, damage = store.get('bench.damage') !== 'off';
+  let mode = 'select', kind = null, first = null, corners = [], redLead = null, color = WIRE.find(c => c === store.get('bench.wire')) || '', speed = 1e6, running = false, frameId = 0, lastFrame = 0, pace = 1, lastPace = 1, heavy = '', clip = null, showLevels = false, damage = store.get('bench.damage') !== 'off';
   let spot = null, hover = null, gatesLive = null, marks = new Set(), held = new Set(), asked = { list: [], k: 0, deep: false };
   const pressed = new Set(), view = { cx: 30, cy: 10, z: 14 };
   const itemOf = id => items.find(i => i.id === id), two = t => ['led', 'resistor', 'cap', 'diode'].includes(t);
@@ -5213,7 +5228,7 @@ function benchPart(root) {
   const say2 = t => say(message, finger ? HANDS.reduce((w, [a, z]) => w.replace(a, z), t || '') : t || '');
 
   const tools = {}, tool = (id, text, title) => tools[id] = button(text, () => setMode(id), { 'aria-pressed': 'false', title });
-  const colorPick = h('select', { 'aria-label': 'Wire colour', title: 'For new wires. A wire at + stays red, a wire at − stays black', hidden: true, onchange: e => { color = e.target.value; } }, h('option', { value: '', text: 'auto colour' }), WIRE.map(c => h('option', { value: c, text: c })));
+  const colorPick = h('select', { 'aria-label': 'Wire colour', title: 'For new wires. Automatic: red at +, black at −, and the next colour for each other wire', hidden: true, onchange: e => { color = e.target.value; store.set('bench.wire', color); } }, h('option', { value: '', text: 'Auto colour' }), WIRE.map(c => h('option', { value: c, text: `Keep ${c}`, selected: c === color })));
   const meterMode = h('select', { 'aria-label': 'Meter measures', hidden: true, onchange: () => { if (b.meter) { b.meter.mode = meterMode.value; reload(); } readings(); } }, [['volt', 'volts'], ['amp', 'amperes'], ['ohm', 'ohms']].map(([v, t]) => h('option', { value: v, text: t })));
   const boxWhat = h('select', { 'aria-label': 'The box takes', hidden: true }, h('option', { value: '', text: 'circuit' }), h('option', { value: 'whole', text: 'breadboard' }));
   const undoB = button('Undo', () => undo(), { title: 'Ctrl+Z' }), redoB = button('Redo', () => redo(), { title: 'Ctrl+Y' });
@@ -5298,7 +5313,7 @@ function benchPart(root) {
   }
   // Is this point + or −? Then a wire from here is red or black by custom.
   function pole(q) { const k = q && b.at(...q), end = k && k.slice(k.lastIndexOf(':') + 1); return ['+', 'r0', 'r18'].includes(end) ? 'red' : ['-', 'r1', 'r19'].includes(end) ? 'black' : ''; }
-  const wireColor = (a, z) => pole(a) || pole(z) || color || SIGNAL[items.filter(i => i.t === 'wire').length % SIGNAL.length];
+  const wireColor = (a, z) => color || pole(a) || pole(z) || SIGNAL[items.filter(i => i.t === 'wire').length % SIGNAL.length];
 
   /* ---------- Drawing ----------
      Each function returns the drawing of one item as { g } and, beside it, the pieces that change while the bench runs. */
@@ -5354,7 +5369,7 @@ function benchPart(root) {
   }
   function drawWire(it) {
     const pts = it.p.map(q => q.join(',')).join(' '), g = shell(it, 'wire'), line = s('polyline', { points: pts, class: 'b-wire', style: `--w: var(--wire-${WIRE.includes(it.color) ? it.color : 'blue'})` }); let name;
-    g.append(s('polyline', { points: pts, class: 'b-wirehit' }), ...(it.color === 'white' ? [s('polyline', { points: pts, class: 'b-wireedge' })] : []), line,      // white on a cream board needs a dark edge
+    g.append(s('polyline', { points: pts, class: 'b-wirehit' }), ...(it.edge === false ? [] : [s('polyline', { points: pts, class: 'b-wireedge' + (it.color === 'black' ? ' light' : '') })]), line,
       ...[it.p[0], L.last(it)].map(q => s('rect', { x: q[0] - 0.2, y: q[1] - 0.2, width: 0.4, height: 0.4, class: 'b-end' })));
     if (it.text) {                                                    // its name, along the longest straight piece and just above it, so that neighbours one hole apart stay readable
       const long = k => Math.hypot(it.p[k + 1][0] - it.p[k][0], it.p[k + 1][1] - it.p[k][1]), k = it.p.slice(1).reduce((m, _, i) => long(i) > long(m) ? i : m, 0);
@@ -5391,6 +5406,10 @@ function benchPart(root) {
       for (const [y, name, sign] of [[0, 'plus', '+'], [3, 'minus', '−']]) g.append(s('circle', { cx: 0, cy: y, r: 0.45, class: 'b-post ' + name }), text(-0.9, y + 0.3, 'b-postname', sign, { 'text-anchor': 'end' }));
     } else if (it.t === 'switch') {
       g.append(rect('b-switch', 0.2), s('rect', { x: it.on ? 1.15 : -0.15, y: -0.45, width: 1, height: 0.9, rx: 0.15, class: 'b-slider' }), ...pins.map(([x]) => s('circle', { cx: x, cy: 0, r: 0.24, class: 'b-pad' })), ...['L', 'M', 'R'].map((t, x) => text(x, 0.7, 'b-pinnum', t)));
+    } else if (S.DIPS[it.t]) {                                                    // the whole slot takes the click, not only the small slider in it
+      g.append(...pins.map(([x, y]) => s('rect', { x: x - 0.16, y: y ? -2.95 : -0.35, width: 0.32, height: 0.3, class: 'b-pin' })), rect('b-dip', 0.12), text(l + 0.12, -2.27, 'b-dipnum b-dipon', 'ON'));
+      for (let k = 0; k < S.DIPS[it.t]; k++) { const on = it.bits >> k & 1; g.append(s('rect', { x: k - 0.27, y: -2.12, width: 0.54, height: 1.2, class: 'b-dipslot' }), s('rect', { x: k - 0.21, y: on ? -2.06 : -1.52, width: 0.42, height: 0.54, class: 'b-slider' }), text(k, -0.42, 'b-dipnum', k + 1), s('rect', { x: k - 0.48, y: -2.2, width: 0.96, height: 1.4, class: 'b-dipkey', 'data-act': 'dip', 'data-key': k }, s('title', { text: `Slider ${k + 1}: ${on ? 'on' : 'off'}` }))); }
+      g.append(text((l + r) / 2, t - 0.55, 'b-name', nameOf(it), { 'text-anchor': 'middle' }));
     } else if (it.t === 'button') {
       g.append(rect('b-switch', 0.2), live.cap = s('circle', { cx: 1, cy: -1.5, r: 0.95, class: 'b-cap-key', 'data-act': 'press' }), ...pins.flatMap(([x, y]) => [s('line', { x1: x, y1: y, x2: x, y2: y ? y + 0.45 : y - 0.45, class: 'b-leg' }), s('circle', { cx: x, cy: y, r: 0.24, class: 'b-pad' })]));
     } else if (it.t === 'pot') g.append(rect('b-switch', 0.3), ...knob(1, 0, it.turn ?? 0.5, 0.66));
@@ -5469,7 +5488,7 @@ function benchPart(root) {
   // Undo and redo bring back parts and wiring. Switches, knobs and the supply's key stay as they stand now.
   function asNow(list) {
     const now = new Map(items.map(i => [i.id, i]));
-    return list.map(i => { const n = now.get(i.id), more = {}; if (n && n !== i) for (const k of ['on', 'turn', 'set']) if (n[k] !== undefined && n[k] !== i[k]) more[k] = n[k]; return Object.keys(more).length ? { ...i, ...more } : i; });
+    return list.map(i => { const n = now.get(i.id), more = {}; if (n && n !== i) for (const k of ['on', 'turn', 'set', 'bits']) if (n[k] !== undefined && n[k] !== i[k]) more[k] = n[k]; return Object.keys(more).length ? { ...i, ...more } : i; });
   }
   function travel(from, to, word) {
     const was = from.pop(); if (!was) return say2(`There is nothing to ${word}.`);
@@ -5544,6 +5563,11 @@ function benchPart(root) {
     b.flip(id, on); stopped(); if (id.includes('/')) return live(true);
     items = items.map(i => i.id === id ? { ...i, on: !!on } : i); render(); save();
   }
+  // One slider of a DIP switch, from 0
+  function flipOne(id, k) {
+    const p = b.parts.get(id); if (!p) return;
+    b.flip(id, !(p.pos >> k & 1), k); stopped(); items = items.map(i => i.id === id ? { ...i, bits: p.pos } : i); render(); save(); inspect();
+  }
   function adjust(id, more) { items = items.map(i => i.id === id ? { ...i, ...more } : i); reload(); render(); save(); stopped(); }
   const power = id => { const on = itemOf(id).on === false; adjust(id, { on }); inspect(); };
   // A button or key works while it is held down
@@ -5562,7 +5586,7 @@ function benchPart(root) {
       const [p, q] = [...touches.values()]; drag = { pinch: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, z: view.z, mid: grid({ clientX: (p[0] + q[0]) / 2, clientY: (p[1] + q[1]) / 2 }) }; return;
     }
     const act = e.target.getAttribute?.('data-act'), id = e.target.closest?.('[data-id]')?.getAttribute('data-id');
-    drag = { at: grid(e), x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, id, act, shift: e.shiftKey || e.ctrlKey || e.metaKey, alt: e.altKey, side: e.button > 0, touch: e.pointerType === 'touch' };
+    drag = { at: grid(e), x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, id, act, key: +e.target.getAttribute?.('data-key'), shift: e.shiftKey || e.ctrlKey || e.metaKey, alt: e.altKey, side: e.button > 0, touch: e.pointerType === 'touch' };
     if (mode === 'select' && !drag.side && (act === 'press' || act === 'key')) press(act === 'key' ? e.target.getAttribute('data-key') : id);
   });
   svg.addEventListener('pointermove', e => {
@@ -5646,11 +5670,12 @@ function benchPart(root) {
     if (mode === 'paste') return putDown(d.at);
     if (mode !== 'select') {
       // A finger covers several holes when the bench is shown small
-      if (d.touch && view.z < 15 && !(mode === 'place' && !two(kind.t) && !CHIPS[kind.t] && !['switch', 'button', 'pot'].includes(kind.t))) { [view.cx, view.cy] = d.at; view.z = 26; setView(); return say2('Zoomed in, so that you can hit one hole. Tap it now. Fit shows everything again.'); }
+      if (d.touch && view.z < 15 && !(mode === 'place' && !two(kind.t) && !CHIPS[kind.t] && !S.DIPS[kind.t] && !['switch', 'button', 'pot'].includes(kind.t))) { [view.cx, view.cy] = d.at; view.z = 26; setView(); return say2('Zoomed in, so that you can hit one hole. Tap it now. Fit shows everything again.'); }
       return mode === 'place' ? place(d.at) : mode === 'wire' ? wireClick(g) : mode === 'probe' ? probeAt(g) : meterAt(g);
     }
     if (d.act === 'power') return power(d.id);
-    if (d.act) return select([d.id]);
+    if (d.act === 'dip' && !d.shift) { select([d.id]); return flipOne(d.id, d.key); }
+    if (d.act && d.act !== 'dip') return select([d.id]);
     if (it?.t === 'switch' && !d.shift) { flip(d.id, !it.on); return select([d.id]); }
     const post = it && posts(it) && b.at(...g) && Math.hypot(d.at[0] - g[0], d.at[1] - g[1]) < 0.5;
     if (!it || post || it.t === 'board' && !d.alt && b.at(...g)) return pointAt(g);
@@ -5726,7 +5751,7 @@ function benchPart(root) {
     mode = m; kind = k || null; first = null; corners = []; if (m !== 'meter') redLead = null; gGhost.replaceChildren(); ghosted = ''; aim = null;
     for (const id in tools) tools[id].setAttribute('aria-pressed', id === m);
     svg.dataset.mode = m; colorPick.hidden = m !== 'wire'; meterMode.hidden = m !== 'meter'; boxWhat.hidden = m !== 'box';
-    say2({ select: 'Click a part to see it, drag it to move it. Click a hole to see what it is joined with. Drag the table to look around. Box selects many at once.', box: 'Drag a box. Or, for an uneven shape, click corner after corner around it. The list beside the buttons: the circuit only, or the whole breadboard.', paste: `Click where ${kind?.name} goes. Esc stops.`, wire: 'Click a hole or terminal, then the next. The wire finds its own way. Beside the buttons you choose its colour; at + it is always red, at − always black. Esc stops.', probe: 'Touch any point. This probe reads the simulation and never disturbs the circuit.', meter: 'Click where the red lead goes, then the black lead. Beside the button you choose what it measures.', place: !kind ? '' : two(kind.t) ? `${kind.name}: click where the ${{ led: 'long leg (+)', diode: 'anode (the end without the ring)', cap: kind.more.uf >= 1 ? '+ leg' : 'first leg' }[kind.t] || 'first leg'} goes, then the other leg. Esc stops.` : `Click on the bench to put down ${kind.name}. R turns it, Esc stops.` }[m]);
+    say2({ select: 'Click a part to see it, drag it to move it. Click a hole to see what it is joined with. Drag the table to look around. Box selects many at once.', box: 'Drag a box. Or, for an uneven shape, click corner after corner around it. The list beside the buttons: the circuit only, or the whole breadboard.', paste: `Click where ${kind?.name} goes. Esc stops.`, wire: 'Click a hole or terminal, then the next. The wire finds its own way. Beside the buttons you choose its colour: Auto colour changes it for you (red at +, black at −), Keep holds one colour. Esc stops.', probe: 'Touch any point. This probe reads the simulation and never disturbs the circuit.', meter: 'Click where the red lead goes, then the black lead. Beside the button you choose what it measures.', place: !kind ? '' : two(kind.t) ? `${kind.name}: click where the ${{ led: 'long leg (+)', diode: 'anode (the end without the ring)', cap: kind.more.uf >= 1 ? '+ leg' : 'first leg' }[kind.t] || 'first leg'} goes, then the other leg. Esc stops.` : `Click on the bench to put down ${kind.name}. R turns it, Esc stops.` }[m]);
     overlay(); readings();
   }
   // A new item of this kind with its middle at the pointer, in the nearest holes where it fits. On a turned board it is turned as well.
@@ -5831,6 +5856,8 @@ function benchPart(root) {
     diode: 'Current goes one way only: from the anode to the cathode, the end with the ring. Turn it round and it blocks.',
     cap: 'It stores charge and fills slowly through a resistor. From 1 µF up it has a + leg, which goes to the higher voltage. A larger value means a longer time.',
     button: 'Put it across the gap. Pressing joins the left legs to the right legs. For a chip input: wire one side to the input and the other to −, and add a 10 kΩ resistor from the input to +. The input is then high, and low while you press. Press and hold it on the bench, or tick Keep pressed in the Part tab.',
+    dip8: 'Put it across the gap, like a chip. It holds separate small switches. A slider that is on joins the leg above it with the leg below it; off cuts them. Click a slider to move it. For chip inputs: wire one side to + and the other side to the inputs, and add a resistor of about 1 kΩ from each input to −. On is then high, off is low.',
+    dip4: 'Put it across the gap, like a chip. It holds separate small switches. A slider that is on joins the leg above it with the leg below it; off cuts them. Click a slider to move it. For chip inputs: wire one side to + and the other side to the inputs, and add a resistor of about 1 kΩ from each input to −. On is then high, off is low.',
     switch: 'Put its three legs in three different columns. The middle leg is joined to the left or the right leg. For a logic input: middle to the input, one side to +, the other to −. Click it to flip.',
     pot: 'Put its three legs in three different columns. Wire the two outer legs to + and −. The middle leg then gives any voltage in between. Turn the knob in the Part tab.',
     wire: 'Choose the Wire tool, click one hole, then the next. It joins them. Type a name in the Part tab to label it.',
@@ -5842,6 +5869,13 @@ function benchPart(root) {
     TestPoints: 'Wire its + and − to a 5 V supply. Each terminal then carries another kind of signal. Lead the tip of a probe to one and see what the probe says.',
   };
   const howTo = t => HOW[t] || (CHIPS[t] ? HOW.chip : HOW.probe);
+  // The outline of the selected wires, one or many: on unless it is switched off
+  function outlineBox() {
+    const wires = items.filter(i => i.t === 'wire' && sel.has(i.id)), on = wires.filter(i => i.edge !== false).length; if (!wires.length) return [];
+    const box = h('input', { type: 'checkbox', onchange: e => { const edge = e.target.checked; commit(items.map(i => i.t === 'wire' && sel.has(i.id) ? { ...i, edge } : i), true); } });
+    box.checked = on === wires.length; box.indeterminate = on > 0 && on < wires.length;
+    return [h('label', { class: 'b-check' }, box, wires.length > 1 ? `Outline on these ${wires.length} wires` : 'Outline')];
+  }
   function inspect() {
     const out = [], told = h('div', { class: 'b-explain' }), explain = f => button('Explain what is happening here', () => told.replaceChildren(...f().map(t => rich(t)))); gatesLive = null;
     const edit = () => [button('Turn', () => turnSel()), button('Copy', () => copySel()), button('Cut', () => cutSel()), button('Delete', () => removeSel()), button('Save as a block', () => { showTab('drawer'); blockName.focus(); say2('Type a name for the block, then press Enter.'); })];
@@ -5858,13 +5892,14 @@ function benchPart(root) {
       if (it.t === 'cap') props.append(num(it, 'uf', 'Microfarads', it.uf));
       if (it.t === 'pot') props.append(slider('Knob', it.turn ?? 0.5, turn => adjust(id, { turn })));
       if (it.t === 'led') props.append(pickColour(it, Object.keys(S.LED), it.color || 'red'));
-      if (it.t === 'wire') props.append(pickColour(it, WIRE, it.color), field('Name', h('input', { type: 'text', value: it.text || '', maxlength: 40, placeholder: 'For example clock', onchange: e => change(id, { text: e.target.value.trim() }) })));
+      if (it.t === 'wire') props.append(pickColour(it, WIRE, it.color), field('Name', h('input', { type: 'text', value: it.text || '', maxlength: 40, placeholder: 'For example clock', onchange: e => change(id, { text: e.target.value.trim() }) })), ...outlineBox());
       if (it.t === 'supply') props.append(num(it, 'volts', 'Volts', it.volts ?? 5), button(it.on === false ? 'Switch on' : 'Switch off', () => power(id)));
       if (it.t === 'CLOCK') props.append(num(it, 'hz', 'Swings per second', it.hz || 1));
       const bytes = c?.bytes && h('textarea', { text: L.dump(it.data, c.bytes), rows: 6, spellcheck: 'false', class: 'b-bytes', placeholder: 'empty: every byte is ff', onchange: e => { try { change(id, { data: L.undump(e.target.value, c.bytes) }); say2(`${id} has new contents.`); } catch (x) { say2(x.message); } } });
       if (bytes) props.append(field('Contents, in hex: address, then its bytes', bytes));
       if (it.t === 'label') props.append(field('Text', h('input', { type: 'text', value: it.text || '', maxlength: 200, onchange: e => change(id, { text: e.target.value }) })));
       if (it.t === 'switch') props.append(button(it.on ? 'Flip to the left' : 'Flip to the right', () => { flip(id, !itemOf(id).on); inspect(); }));
+      if (S.DIPS[it.t]) props.append(h('div', { class: 'bar', role: 'group', 'aria-label': 'Sliders that are on' }, Array.from({ length: S.DIPS[it.t] }, (_, k) => h('label', { class: 'b-check' }, h('input', { type: 'checkbox', checked: !!(it.bits >> k & 1), onchange: () => flipOne(id, k) }), `${k + 1}`))));
       if (it.t === 'button') props.append(keep(id, 'Keep pressed'));
       if (m) {
         for (const [k, , , word] of m.keys || []) props.append(keep(id + '/' + k, `Keep "${word}" pressed`));
@@ -5878,7 +5913,7 @@ function benchPart(root) {
       out.push(h('div', { class: 'bar' }, explain(() => H.explain(b, id)), edit()), told);
     } else if (sel.size > 1) {
       const together = items.some(i => sel.has(i.id) && i.g);
-      out.push(h('h2', { text: `${sel.size} selected` }), h('div', { class: 'bar' }, edit(), button(together ? 'Ungroup' : 'Group', () => group(!together))));
+      out.push(h('h2', { text: `${sel.size} selected` }), ...outlineBox(), h('div', { class: 'bar' }, edit(), button(together ? 'Ungroup' : 'Group', () => group(!together))));
     } else out.push(h('h2', { text: 'Nothing selected' }), h('p', { text: 'Click a part to see it here, or a hole to see what it is joined with.' }));
     const all = () => [...detail.querySelectorAll('input, select, button')], was = all().indexOf(document.activeElement), kind = document.activeElement.type;       // the keyboard stays on the control it used
     detail.replaceChildren(...out); const now = was >= 0 && all()[was]; if (now && now.type === kind) now.focus({ preventScroll: true });
@@ -5914,7 +5949,7 @@ function benchPart(root) {
     ['Boards and power', [['Breadboard, 830 holes', 'board', { n: 63 }], ['Half breadboard, 400 holes', 'board', { n: 30 }], ['Breadboard without rails, 630 holes', 'board', { n: 63, rail: false }], ['Half breadboard without rails, 300 holes', 'board', { n: 30, rail: false }], ['Power rail, on its own', 'board', { n: 63, rail: true }], ['Supply, 5 V', 'supply', { volts: 5, on: true }]]],
     ['Chips', Object.keys(CHIPS).filter(n => n !== 'CLOCK').sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(n => [`${n}: ${CHIPS[n].about}`, n, {}]).concat([['Clock module, 1 swing per second', 'CLOCK', { hz: 1 }]])],
     ['Parts', [...[220, 330, 1000, 4700, 10000, 68000, 100000].map(o => [`Resistor ${H.ohms(o)}`, 'resistor', { ohm: o }]), ...Object.keys(S.LED).map(c => [`LED, ${c}`, 'led', { color: c }]),
-      ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],
+      ['Capacitor 0.1 µF', 'cap', { uf: 0.1 }], ['Capacitor 10 µF (has a + leg)', 'cap', { uf: 10 }], ['Diode 1N4148', 'diode', {}], ['Potentiometer 10 kΩ', 'pot', { ohm: 10000, turn: 0.5 }], ['Switch', 'switch', { on: false }], ['DIP switch, 8 sliders', 'dip8', { bits: 0 }], ['DIP switch, 4 sliders', 'dip4', { bits: 0 }], ['Button', 'button', { on: false }], ['Label', 'label', { text: 'Label' }]]],
     ['Probes', Object.keys(MODULES).filter(n => /^Probe|TestPoints/.test(n)).map(n => [`${n}: ${MODULES[n].about}`, n, {}])],
   ];
   /* Circuits of your own, kept under a name for all projects. bare: without the breadboard, which is kept only to know the holes. They are saved like projects, and checked like a file before they are used. */
@@ -5954,7 +5989,7 @@ function benchPart(root) {
   }
   const hidePeek = () => { peek.hidden = true; };
   // Other words that people use for these. A chip is also found by its number without letters: 7404, 555.
-  const ALSO = { board: 'bread board', supply: 'power battery', CLOCK: 'oscillator', cap: 'uf', pot: 'variable resistor knob', switch: 'toggle', button: 'push tact', label: 'text note', led: 'light lamp',
+  const ALSO = { board: 'bread board', supply: 'power battery', CLOCK: 'oscillator', cap: 'uf', pot: 'variable resistor knob', switch: 'toggle', dip4: 'dipswitch', dip8: 'dipswitch', button: 'push tact', label: 'text note', led: 'light lamp',
     '28C16': 'rom', '74HC595': 'serial', '74LS04': 'inverters', '74LS107': 'latch', '74LS76': 'latch', '74LS138': 'demultiplexer', '74LS139': 'demultiplexer', '74LS157': 'multiplexer mux', '74LS173': 'latch flip-flops', '74LS273': 'latch flip-flops', '74LS245': 'transceiver buffer', '74LS283': 'sum' };
   const words = ([text, t, more]) => [text, t, ALSO[t] || '', CHIPS[t] ? 'ic ' + t.replace(/[A-Z]+/g, '') : '', more.ohm || ''].join(' ');
   let findPart = null;
@@ -6000,7 +6035,7 @@ function benchPart(root) {
   function newProject(name, list = [], shop) { saveNow(); start({ id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), name, shop }, list); }
   // A bench that the page lays out for you. If you already have it and changed nothing, that one is opened again. One that you changed is left alone.
   function ready(name, list, shop) {
-    const bare = l => { try { return JSON.stringify(L.check(l).filter(i => !/^TW\d$/.test(i.id)).map(({ on, turn, set, ...i }) => i)); } catch { return ''; } }, want = bare(list); saveNow();
+    const bare = l => { try { return JSON.stringify(L.check(l).filter(i => !/^TW\d$/.test(i.id)).map(({ on, turn, set, bits, ...i }) => i)); } catch { return ''; } }, want = bare(list); saveNow();
     const twins = projects().filter(p => p.name === name || p.name.startsWith(name + ' (')), same = twins.find(p => bare(loadJSON('bench.p.' + p.id, {}).items) === want);
     if (!same || !(same.id === project?.id || open(same.id))) newProject(twins.length ? `${name} (${twins.length + 1})` : name, list, shop);
   }

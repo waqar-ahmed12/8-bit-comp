@@ -1,7 +1,7 @@
 'use strict';
 /* bench-help.js: circuits as text, and the simulated state in words. No drawing here. */
 const BenchHelp = (S => {
-const { Bench, CHIPS, MODULES, legs, turn, curve, LED, OFF } = S;
+const { Bench, CHIPS, MODULES, DIPS, legs, turn, curve, LED, OFF } = S;
 
 /* ---------- A circuit as text ----------
    One part per line. "c12" is row c, column 12. T+ T- B+ B- are the rails at the top and at the bottom. "B2.c12" is on board B2.
@@ -14,6 +14,7 @@ const { Bench, CHIPS, MODULES, legs, turn, curve, LED, OFF } = S;
      cap C1 0.1 a12 a14     microfarads; the + leg first
      diode D2 a12 a14       current flows from the first leg to the second
      pot RV1 1000 b30 0.3   left leg in b30, turned to 30 %
+     dip8 S1 f3 10110000    leg 1 in f3; slider 1 first, 1 is on
      CLOCK K1 b40 10000     VCC in b40, OUT next to it, then GND; swings per second
      Probe1 X1 -20 4        a part with a circuit inside, at this grid point
      wire V1+ T+3                                                                  */
@@ -37,6 +38,7 @@ function parse(text) {
     else if (t === 'cap') items.push({ id, t, uf: +a[0], p: [spot(a[1]), spot(a[2])] });
     else if (t === 'diode') items.push({ id, t, p: [spot(a[0]), spot(a[1])] });
     else if (t === 'pot') { const [x, y] = spot(a[1]); items.push({ id, t, x, y, r: 0, ohm: +a[0], turn: +(a[2] ?? 0.5) }); }
+    else if (DIPS[t]) { const [x, y] = spot(a[0]); items.push({ id, t, x, y, r: 0, bits: [...(a[1] || '')].reduce((n, c, k) => n | +c << k, 0) }); }
     else if (MODULES[t]) items.push({ id, t, x: +a[0], y: +a[1], r: 0 });
     else { const [x, y] = spot(a[0]), turned = a.includes('turned'); items.push({ id, t, x: turned ? x + CHIPS[t].pins.length / 2 - 1 : x, y: turned ? y - CHIPS[t].deep : y, r: a.includes('quarter') ? 1 : turned ? 2 : 0, ...(t === 'CLOCK' ? { hz: +a[1] || 1 } : CHIPS[t] ? {} : { on: a.includes('on') }) }); }
   }
@@ -67,9 +69,10 @@ const amps = a => { a = Math.abs(a); return a >= 0.995 ? a.toFixed(1) + ' A' : a
 const ohms = r => r >= 1e6 ? +(r / 1e6).toPrecision(3) + ' MΩ' : r >= 1000 ? +(r / 1000).toPrecision(3) + ' kΩ' : +r.toPrecision(3) + ' Ω';
 const watts = w => w >= 1 ? w.toFixed(1) + ' W' : Math.round(w * 1000) + ' mW';
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-const NAME = { board: 'breadboard', supply: 'supply', led: 'LED', resistor: 'resistor', cap: 'capacitor', diode: 'diode', pot: 'potentiometer', switch: 'switch', button: 'button', wire: 'wire', label: 'label' };
+const NAME = { board: 'breadboard', supply: 'supply', led: 'LED', resistor: 'resistor', cap: 'capacitor', diode: 'diode', pot: 'potentiometer', switch: 'switch', dip4: 'DIP switch, 4 sliders', dip8: 'DIP switch, 8 sliders', button: 'button', wire: 'wire', label: 'label' };
 const LEG = { cap: ['the first leg (+)', 'the second leg'], diode: ['the anode', 'the cathode (at the ring)'], pot: ['the left leg', 'the middle leg', 'the right leg'], supply: ['+', '−'], led: ['the long leg (+)', 'the short leg (−)'], switch: ['the left leg', 'the middle leg', 'the right leg'], button: ['a left leg', 'a right leg', 'a left leg', 'a right leg'], resistor: ['one end', 'one end'] };
-const leg = (p, k) => p.chip ? `pin ${k + 1} (${p.chip.pins[k]}) of {${p.id}}` : MODULES[p.t] ? `the terminal ${MODULES[p.t].posts[k][0].replace('-', '−')} of {${p.id}}` : `${LEG[p.t][k]} of {${p.id}}`;
+const sliderAt = (p, k) => (k < DIPS[p.t] ? k : 2 * DIPS[p.t] - 1 - k) + 1;                 // the slider that a leg of a DIP switch belongs to
+const leg = (p, k) => DIPS[p.t] ? `a leg of slider ${sliderAt(p, k)} of {${p.id}}` : p.chip ? `pin ${k + 1} (${p.chip.pins[k]}) of {${p.id}}` : MODULES[p.t] ? `the terminal ${MODULES[p.t].posts[k][0].replace('-', '−')} of {${p.id}}` : `${LEG[p.t][k]} of {${p.id}}`;
 // Where a part or a wire is: X1/R1 is R1 inside the part X1
 function home(b, id) { const pre = id.slice(0, id.lastIndexOf('/') + 1), items = pre ? b.copies.get(pre)?.items || [] : b.items; return { pre, items, place: b.places.get(pre), it: items.find(i => i.id === id) }; }
 const inside = (id, pre) => id.startsWith(pre) && !id.slice(pre.length).includes('/');
@@ -119,7 +122,7 @@ function through(b, n, held) {
   const from = b.els.filter(e => (e.a === n || e.b === n) && e.own && !e.own.chip && (e.f === curve.contact && e.on || e.f === curve.ohm || e.f === curve.led && Math.abs(e.i) > 1e-5) && held[e.a === n ? e.b : e.a]).sort((p, q) => (p.r || 0.1) - (q.r || 0.1))[0];
   if (!from) { const m = b.on[n].find(m => b.parts.get(m.id)?.chip?.inside.some(q => q.includes(m.leg))); return m ? `The resistors inside {${m.id}} set it to two thirds of the supply.` : ''; }
   const o = look(b, from.a === n ? from.b : from.a, held), to = o.kind === 'ground' ? 'ground' : o.kind === 'plus' ? `+ (${volts(o.v)})` : o.kind === 'output' ? pinOf([...o.up, ...o.down][0]) : `a point at ${volts(o.v)}`, p = from.own;
-  return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
+  return p.t === 'button' ? `The pressed button {${p.id}} joins it with ${to}.` : p.t === 'switch' ? `The switch {${p.id}} joins it with ${to}.` : DIPS[p.t] ? `Slider ${p.contacts.findIndex(c => c.e === from) + 1} of {${p.id}} joins it with ${to}.` : p.t === 'resistor' || p.t === 'pot' ? `The ${NAME[p.t]} {${p.id}} (${ohms(from.r)}) connects it with ${to}.` : `The ${NAME[p.t]} {${p.id}} connects it with ${to}.`;
 }
 
 // What a block reads: a pin that works both ways does not count while the block itself drives it
@@ -189,6 +192,7 @@ function explain(b, id) {
   }
   if (p.t === 'supply') return [!p.e ? 'It is switched off.' : `It is set to ${volts(p.e.v0)} and gives ${amps(p.amps)}.` + (p.amps > 1.9 ? ` That is all it can give, so its voltage has fallen to ${volts(v(0) - v(1))}. Somewhere there is a short circuit.` : ' It can give 2 A at most.'), ...warm];
   if (p.t === 'switch') return [`The middle leg is joined with the ${p.pos ? 'right' : 'left'} leg: ${volts(v(1))}. The ${p.pos ? 'left' : 'right'} leg is cut off.`];
+  if (DIPS[p.t]) { const on = p.contacts.flatMap((_, k) => p.pos >> k & 1 ? [k + 1] : []); return [`${!on.length ? 'All its sliders are off' : on.length > 1 ? `Sliders ${list(on)} are on` : `Slider ${on[0]} is on`}. A slider that is on joins the two legs above and below it. One that is off joins nothing.`]; }
   if (p.t === 'button') return [p.n[0] === p.n[1] ? 'Both sides are joined all the time, pressed or not. Its legs share a row of five, or a wire joins them.' : p.pos ? 'It is pressed: the left and the right legs are joined.' : 'It is not pressed. The two left legs are always joined, and so are the two right legs. Pressing joins left with right.'];
   if (p.t === 'pot') { const w = Math.max(0, Math.min(1, it.turn ?? 0.5)); return [`Its knob stands at ${Math.round(w * 100)} %: ${ohms(Math.max(5, w * it.ohm))} from the middle to the left leg, ${ohms(Math.max(5, (1 - w) * it.ohm))} to the right leg. The middle leg is at ${volts(v(1))}.`, ...warm]; }
   const i = p.e?.i || 0, across = v(0) - v(1);
@@ -238,7 +242,7 @@ function why(b, { paused } = {}) {
     if (p.t === 'supply') continue;
     const keys = spots(p.item), loose = keys.filter(k => !k).length, n = keys.length;
     if (loose) { odd.add(p.id); find('Is every part really plugged in?', `${loose === n ? 'No leg' : loose === 1 ? 'One leg' : `${loose} legs`} of {${p.id}} ${loose === n ? 'is' : loose === 1 ? 'is not' : 'are not'} in a hole.`, p.id); }
-    else if (p.chip && keys.every((k, i) => k === keys[n - 1 - i])) { odd.add(p.id); find('Look at how the chip sits on the board.', `{${p.id}} does not sit across the gap. Its two rows of pins share the same rows of five, so opposite pins are joined.`, p.id); }
+    else if ((p.chip || DIPS[p.t]) && keys.every((k, i) => k === keys[n - 1 - i])) { odd.add(p.id); find('Look at how the chip sits on the board.', `{${p.id}} does not sit across the gap. Its two rows of pins share the same rows of five, so opposite pins are joined.`, p.id); }
     else if (p.t === 'button' && p.n[0] === p.n[1]) { odd.add(p.id); find('Look at the legs of each part. Are they in different rows?', `{${p.id}} joins all the time: its left and right legs share a row of five. Turn it by a quarter.`, p.id); }
     else if (n === 2 && p.n[0] === p.n[1]) { odd.add(p.id); find('Look at the legs of each part. Are they in different rows?', `Both legs of {${p.id}} are joined by the board or by a wire, so the current goes around it.`, p.id); }
   }
@@ -299,12 +303,12 @@ function why(b, { paused } = {}) {
     if (b.on[g.node].length < 2 && (g.block || !g.ins.some(q => b.on[q.node].length > 1))) continue;           // a gate that nobody uses
     for (const q of g.ins) {
       if (told.has(q) || g.block && p.gates.some(o => o.node === q.node) && g.block.gates.every(o => o.next === OFF)) continue; told.add(q);     // a pin for both directions: open while the chip is switched off is as it should be
-      const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch');
+      const r = look(b, q.node, held), by = r.all.find(m => m.p.t === 'button' || m.p.t === 'switch' || DIPS[m.p.t]), dip = by && DIPS[by.p.t], slider = dip && sliderAt(by.p, by.leg);
       if (by && told.has(by.p.id)) continue;
       if (r.kind === 'float' && g.block && !q.gates.some(o => matters(b, o.block, q, held))) continue;
       if (r.kind === 'float' && r.outs.some(o => o.open)) find('Can every output push its wire up?', explainNet(b, q.node).find(s => s.includes('can only pull down')) || '', p.id, r.outs.map(o => o.part.id));
       else if (r.kind === 'float' && q.ref >= 0) find('Is every input that matters connected?', by?.p.t === 'button' ? `Input ${pin(p, q.pin)} is open while the button {${by.p.id}} is not pressed, so it drifts. Add a resistor of about 10 kΩ from this row to +.` : `Input ${pin(p, q.pin)} is not connected to anything that holds it, so it drifts.`, p.id, by ? by.p.id : []);
-      else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
+      else if (r.kind === 'float') find('Is every input that matters held high or low, in every position of the switches?', by ? `Input ${pin(p, q.pin)} is open while ${by.p.t === 'button' ? `the button {${by.p.id}} is not pressed` : dip ? `slider ${slider} of {${by.p.id}} ${by.p.pos >> slider - 1 & 1 ? 'is on, but its other leg leads nowhere' : 'is off'}` : `{${by.p.id}} stands like this`}. It floats and usually reads high. ${by.p.t === 'button' ? 'Add a resistor of about 1 kΩ from this row to −.' : dip ? 'Add a resistor from this row: about 1 kΩ to − if the slider leads to +, or about 10 kΩ to + if it leads to −.' : 'Connect the free leg of the switch as well.'}` : `Input ${pin(p, q.pin)} is not connected to anything that holds it. It floats and usually reads high.`, p.id, by ? by.p.id : []);
       else if (r.level === 'between' && r.kind === 'held' && q.ref < 0) {
         const pull = b.els.find(e => e.f === curve.ohm && e.own && e.r > 2000 && (e.a === q.node || e.b === q.node));
         find('Measure the voltage at the inputs. Is it clearly below 0.8 V or above 2 V?', pull ? `Input ${pin(p, q.pin)} is at ${volts(r.v)}, neither low nor high. {${pull.own.id}} is too large: the input pushes a small current out, and ${ohms(pull.r)} are too much to pull it down. Take about 1 kΩ.` : `Input ${pin(p, q.pin)} is at ${volts(r.v)}, neither low nor high. Something loads this point too much.`, p.id, pull ? pull.own.id : wiresAt(b.at(...legs(p.item)[q.pin])));
@@ -559,6 +563,8 @@ function wired(t) {
     diode: on(...rails, 'diode D2 T+4 a4', 'resistor R1 330 c4 c9', 'led D1 red e9 e12', 'wire a12 T-12 black'),
     cap: on(...rails, 'resistor R1 10000 T+5 a5', 'cap C1 10 c5 c8', 'wire a8 T-8 black'),
     switch: on(...both, ...sw(1, 3), 'wire e4 g4 blue', ...out(4)),
+    dip4: on(...both, 'dip4 S1 f4 1010', 'wire a4 T+4 red', ...out(4)),
+    dip8: on(...both, 'dip8 S1 f4 10110000', 'wire a4 T+4 red', ...out(4)),
     pot: on(...both, 'pot RV1 10000 b3 0.9', 'wire a3 T-3 black', 'wire a5 T+5 red', 'wire e4 g4 blue', ...out(4)),
     button: on(...both, 'button P1 f4', 'wire a4 T+4 red', ...out(6)),
   }[t];

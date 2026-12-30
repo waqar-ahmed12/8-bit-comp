@@ -52,7 +52,9 @@ function defineModule(m) { MODULES[m.name] = m; }
    A part keeps the grid points of its legs. Whether a leg is connected follows only from what lies under it. */
 const turn = (x, y, r) => r === 1 ? [-y, x] : r === 2 ? [-x, -y] : r === 3 ? [y, -x] : [x, y];          // r quarter turns, clockwise
 const dip = (n, deep) => range(n).map(i => i < n / 2 ? [i, 0] : [n - 1 - i, -deep]);
-const LEGS = { switch: [[0, 0], [1, 0], [2, 0]], pot: [[0, 0], [1, 0], [2, 0]], button: [[0, 0], [2, 0], [0, -3], [2, -3]], supply: [[0, 0], [0, 3]] };
+// Rows of small switches in the case of a chip: how many. Slider 1 joins legs 1 and 16 (of 16), and its place is the lowest bit of the item's bits
+const DIPS = { dip4: 4, dip8: 8 };
+const LEGS = { dip4: dip(8, 3), dip8: dip(16, 3), switch: [[0, 0], [1, 0], [2, 0]], pot: [[0, 0], [1, 0], [2, 0]], button: [[0, 0], [2, 0], [0, -3], [2, -3]], supply: [[0, 0], [0, 3]] };
 const shape = t => { const c = CHIPS[t], m = MODULES[t]; return c ? c.row ? c.pins.map((_, i) => [i, 0]) : dip(c.pins.length, c.deep) : m ? m.posts.map(p => [p[1], p[2]]) : LEGS[t] || []; };
 const legs = it => it.p ? [it.p[0], it.p[it.p.length - 1]]
   : shape(it.t).map(([x, y]) => { const q = turn(x, y, it.r || 0); return [it.x + q[0], it.y + q[1]]; });
@@ -260,6 +262,7 @@ class Part {
       this.blocks = []; if (d.run) this.gates.forEach((g, k) => { g.block = this.blocks[d.gates[k].block] ||= { part: this, kind: g.kind, ins: g.ins, gates: [], was: null, mem: null }; g.block.gates.push(g); });
     }
     if (it.t === 'switch') { this.pos = +!!it.on; this.contacts = [0, 1].map(k => ({ on: k === this.pos, e: null, run: 0 })); }
+    if (DIPS[it.t]) { this.pos = it.bits | 0; this.contacts = range(DIPS[it.t]).map(k => ({ on: !!(this.pos >> k & 1), e: null, run: 0 })); }
     if (it.t === 'button') { this.pos = +!!it.on; this.contacts = [{ on: !!it.on, e: null, run: 0 }]; }
   }
 }
@@ -355,6 +358,9 @@ class Bench {
       } else if (it.t === 'supply') {
         this.supplies.push(p);
         p.e = !p.dead && it.on !== false ? el('source', n[0], n[1], p, { v0: it.volts ?? 5 }) : null;
+      } else if (DIPS[it.t]) {
+        if (p.pos !== (it.bits | 0)) { p.pos = it.bits | 0; p.contacts.forEach((c, k) => { c.run++; c.on = !!(p.pos >> k & 1); }); }
+        p.contacts.forEach((c, k) => { c.e = el('contact', n[k], n[n.length - 1 - k], p, { on: c.on }); });
       } else if (p.contacts.length) {
         if (p.pos !== +!!it.on) { p.pos = +!!it.on; p.contacts.forEach((c, k) => { c.run++; c.on = it.t === 'button' ? !!it.on : k === p.pos; }); }
         p.contacts.forEach((c, k) => { c.e = el('contact', it.t === 'button' ? n[0] : n[1], it.t === 'button' ? n[1] : n[2 * k], p, { on: c.on }); });
@@ -572,12 +578,13 @@ class Bench {
     this.plan(t, set(on)); times.forEach((x, i) => this.plan(x, set(i % 2 ? on : !on)));
     return times[n - 1];
   }
-  flip(id, on) {
-    const p = this.parts.get(id); on = +!!on;
-    if (p.pos === on) return this.t;
-    p.pos = on;
-    const pre = id.slice(0, id.lastIndexOf('/') + 1), list = pre ? this.copies.get(pre).items : this.items, k = list.findIndex(i => i.id === id); list[k] = { ...list[k], on: !!on };       // so that it stays when the wiring is read again
-    if (p.t === 'button') return this.chatter(p.contacts[0], !!on, this.t);
+  // k: which slider of a DIP switch, from 0
+  flip(id, on, k = 0) {
+    const p = this.parts.get(id), many = DIPS[p.t]; on = +!!on;
+    const to = many ? p.pos & ~(1 << k) | on << k : on; if (p.pos === to) return this.t;
+    p.pos = to;
+    const pre = id.slice(0, id.lastIndexOf('/') + 1), list = pre ? this.copies.get(pre).items : this.items, at = list.findIndex(i => i.id === id); list[at] = { ...list[at], ...(many ? { bits: to } : { on: !!on }) };       // so that it stays when the wiring is read again
+    if (many || p.t === 'button') return this.chatter(p.contacts[k], !!on, this.t);
     this.chatter(p.contacts[1 - on], false, this.t, 1.5e6);                       // it first lets go of one side, then reaches the other
     return this.chatter(p.contacts[on], true, this.t + 2e6 + 2e6 * this.rnd());
   }
@@ -634,7 +641,7 @@ class Bench {
   // Count the changes on the net under the logic probe
   look() { const w = this.watch; if (!w || w.net === undefined) return; const l = this.level(w.net); if (l !== w.level && l !== 'between') { w.count++; w.level = l; } }
 }
-return { Bench, Solver, Element, curve, CHIPS, asNumber, asBits, defineChip, MODULES, defineModule, KIND, FAMILY, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
+return { Bench, Solver, Element, curve, CHIPS, asNumber, asBits, defineChip, MODULES, defineModule, KIND, FAMILY, DIPS, legs, posts, shape, strip, holes, local, turn, railHole, random, HEAT, LED, OFF };
 })();
 const { defineChip, defineModule, asNumber, asBits } = BenchSim;
 if (typeof module !== 'undefined') module.exports = BenchSim;

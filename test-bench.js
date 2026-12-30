@@ -49,7 +49,7 @@ test('Board: 830 holes, rows of five, a gap, four rails', (ok, eq) => {
   for (let x = -3; x < 70; x++) for (let y = -3; y < 25; y++) { m += !!strip(mid, x, y); same += !!L.hole([mid, up, low], x, y) === !!strip(b, x, y); }
   eq([m, same], [630, 73 * 28], 'without rails'); eq([holes(mid, 'B1:r0'), holes(up, 'B2:r18')], [[], []], 'no rail, no holes');
   eq(L.fits([mid], [up, low]), '', 'the rails lie against it'); eq([L.nudge([mid], [{ ...up, x: 2, y: -2 }]), L.nudge([mid], [{ ...low, x: -1, y: 20 }])], [[-2, 2], [1, -2]], 'and click on');
-  eq(L.nudge([mid], [{ ...mid, id: 'B4', y: 17 }]), [0, -2], 'two without rails, one below the other'); eq(L.check([mid])[0].rail, false, 'kept in a file');
+  eq(L.nudge([mid], [{ ...mid, id: 'B4', y: 17 }]), [0, -2], 'two without rails, one below the other'); eq(L.check([mid])[0].rail, false, 'kept in a file'); eq(L.check([{ id: 'W1', t: 'wire', p: [[0, 0], [1, 0]], edge: false }])[0].edge, false, 'a wire without outline as well');
   for (const r of [1, 2, 3]) { const t = { ...b, x: 100, y: 50, r }; for (const k in by) for (const [x, y] of holes(t, k)) eq(strip(t, x, y), k, 'turned board'); }
 });
 
@@ -548,6 +548,19 @@ test('Every part and every point can be explained, also inside the probes', (ok,
   const m = workshop('Probe4', { TIP: 'high' }); m.b.load(m.items.filter(i => i.id !== 'W5')); ok(H.why(m.b)[0].cause.includes('{X2}'), 'probe without supply is found');
   const o = lab(`${POWER}LM339 U1 f10\nwire j12 B+12\nwire a12 T-12\nresistor R1 1000 j13 B-13\nresistor R2 1000 j14 B+13\n74LS04 U2 f30\nwire a30 T+30\nwire j36 B-36\nwire g11 g30`, { noise: false }); o.run(5); ok(H.why(o.b).some(f => f.cause.includes('can only pull down')), 'missing pull-up: ' + JSON.stringify(H.why(o.b).map(f => f.cause)));
   return `      ${num(n)} explanations of parts read`;
+});
+test('DIP switch: each slider joins its own two legs and nothing else, and its place is kept', (ok, eq) => {
+  for (const [t, n] of [['dip4', 4], ['dip8', 8]]) for (let bits = 0; bits < 1 << n; bits++) {
+    const o = lab([{ id: 'B1', t: 'board', x: 0, y: 0, n: 63 }, { id: 'S1', t, x: 2, y: 11, r: 0, bits }]), p = o.part('S1'); eq([...new Set(p.n)].length, 2 * n, 'every leg in a row of its own');
+    eq(p.contacts.map((c, k) => [c.e.a, c.e.b, +c.on]), range(n).map(k => [o.b.net(2 + k, 11), o.b.net(2 + k, 8), bits >> k & 1]), t + ' ' + bits);
+  }
+  // 1 kilo-ohm to -, a slider to +: on is high, off is low. The other sliders do not matter
+  const text = 'supply V1 5\nwire V1+ T+3\nwire V1- T-3\nwire T-60 B-60\n74LS04 U1 f20\nwire a20 T+21\nwire j26 B-27\ndip8 S1 f3 00000000\nwire a5 T+5\nwire g5 g20\nresistor R1 1000 j5 B-5', o = lab(text, { noise: false }), high = () => o.part('U1').ins[0].h;
+  o.run(20); eq(!!high(), false, 'off'); o.b.flip('S1', true, 2); o.run(20); eq([!!high(), o.part('S1').pos], [true, 4], 'slider 3 on'); o.b.flip('S1', true, 7); o.b.flip('S1', false, 2); o.run(20); eq([!!high(), o.part('S1').pos], [false, 128], 'off again');
+  o.b.load(o.b.items); eq(o.part('S1').pos, 128, 'after reading the wiring again'); ok(H.explain(o.b, 'S1')[0].includes('Slider 8 is on'), H.explain(o.b, 'S1')[0]);
+  const free = lab(text.replace(/\nresistor.*/, ''), { noise: false }); free.run(20); ok(H.why(free.b).some(f => f.cause.includes('slider 3 of {S1} is off')), 'an input without its resistor: ' + JSON.stringify(H.why(free.b)));
+  const flat = lab([{ id: 'B1', t: 'board', x: 0, y: 0, n: 63 }, { id: 'S1', t: 'dip8', x: 2, y: 7, r: 0, bits: 0 }]); ok(H.why(flat.b).length > 0, 'not across the gap');
+  eq(L.check([{ id: 'S1', t: 'dip4', x: 0, y: 0, bits: 255 }, { id: 'S2', t: 'dip8', x: 9, y: 0, bits: 1.5 }]).map(i => i.bits), [15, 0], 'a file cannot bring sliders that are not there');
 });
 test('Multimeter: volts, ohms and milliamperes, also used wrongly', (ok, eq, near) => {
   const text = `supply V1 5\nwire V1+ T+3\nwire V1- T-3\nresistor R1 330 T+15 a15\nled D1 red c15 c18`, run = (more, mode, p, q, off) => { const items = parse(text + more); if (off) items.find(i => i.t === 'supply').on = false; const b = new Bench({ noise: false }), at = n => parse(`wire ${n} a63`).find(i => i.t === 'wire').p[0]; b.meter = { mode, at: [at(p), at(q)] }; b.load(items); b.run(1e6); return H.gauge(b); };

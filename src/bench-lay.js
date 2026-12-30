@@ -2,7 +2,7 @@
 /* bench-lay.js: putting things on the bench. What fits where, how a wire is laid, moving, turning and copying with the wiring.
    Everything works on the list of items and returns a new one; nothing here is drawn or simulated. */
 const BenchLay = ((S, H) => {
-const { CHIPS, MODULES, legs, posts, strip, holes, turn, local } = S;
+const { CHIPS, MODULES, DIPS, legs, posts, strip, holes, turn, local } = S;
 const key = (x, y) => x + ',' + y, last = it => it.p[it.p.length - 1], boardsOf = items => items.filter(i => i.t === 'board');
 const hole = (boards, x, y) => { for (const b of boards) if (Math.abs(x - b.x) < 64 && Math.abs(y - b.y) < 64) { const k = strip(b, x, y); if (k) return k; } return null; };
 const face = (boards, x, y) => boards.find(b => { const [l, t, r, d] = body(b); return x > l && x < r && y > t && y < d; });             // the board under this point
@@ -14,6 +14,7 @@ function frame(it) {
   const c = CHIPS[it.t], m = MODULES[it.t];
   if (it.t === 'board') return it.rail === false ? [-1, 2, it.n, 17] : [-1, -1, it.n, it.rail ? 2 : 20];
   if (c) return c.row ? [-0.7, -0.75, c.pins.length - 0.3, 0.75] : [-0.5, 0.25 - c.deep, c.pins.length / 2 - 0.5, -0.25];
+  if (DIPS[it.t]) return [-0.5, -2.75, DIPS[it.t] - 0.5, -0.25];
   if (m) return [-0.9, -1.3, m.size[0] + 0.9, m.size[1] + 1.3];
   return { switch: [-0.8, -0.75, 2.8, 0.75], pot: [-0.8, -0.75, 2.8, 0.75], button: [-0.35, -2.85, 2.35, -0.15], supply: [-8.4, -1.6, 1, 4.6] }[it.t] || [-0.4, -0.8, (it.text || '').length * 0.47 + 0.4, 0.8];
 }
@@ -141,7 +142,7 @@ function bend(p, k, at) {
 }
 
 /* ---------- Names ---------- */
-const LETTER = { board: 'B', supply: 'V', led: 'D', diode: 'D', resistor: 'R', cap: 'C', pot: 'RV', switch: 'S', button: 'P', wire: 'W', label: 'T', CLOCK: 'K' };
+const LETTER = { board: 'B', supply: 'V', led: 'D', diode: 'D', resistor: 'R', cap: 'C', pot: 'RV', switch: 'S', dip4: 'S', dip8: 'S', button: 'P', wire: 'W', label: 'T', CLOCK: 'K' };
 function namer(items) {
   const top = {}; for (const it of items) { const m = it.id.match(/^([A-Z]+)(\d+)$/); if (m) top[m[1]] = Math.max(top[m[1]] || 0, +m[2]); }
   return t => { const l = LETTER[t] || (MODULES[t] ? 'X' : 'U'); return l + (top[l] = (top[l] || 0) + 1); };
@@ -293,10 +294,10 @@ function check(list) {
     if (typeof i.t !== 'string' || !(Object.hasOwn(CHIPS, i.t) || Object.hasOwn(MODULES, i.t) || Object.hasOwn(LETTER, i.t))) throw Error(`This file uses a part that this bench does not have: ${String(i.t).slice(0, 30)}.`);
     const two = ['wire', 'led', 'resistor', 'cap', 'diode'].includes(i.t), n = { id: i.id, t: i.t }; seen.add(i.id);
     if (two) { if (!Array.isArray(i.p) || i.p.length < 2 || i.p.length > 40 || !i.p.every(POINT)) throw Error(`${i.id} has no proper place.`); n.p = i.p.map(p => [...p]); } else { if (!PLACE(i.x) || !PLACE(i.y)) throw Error(`${i.id} has no proper place.`); n.x = i.x; n.y = i.y; n.r = [0, 1, 2, 3].includes(i.r) ? i.r : 0; }
-    values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g);
+    values(n, i, Object.keys(LIMIT)); if (n.g) n.g = Math.ceil(n.g); if (DIPS[i.t]) n.bits = Number.isInteger(i.bits) ? i.bits & (1 << DIPS[i.t]) - 1 : 0;
     if (i.t === 'board') { n.n = i.n === 30 ? 30 : 63; if (typeof i.rail === 'boolean') n.rail = i.rail; } if (i.t === 'resistor' || i.t === 'pot') n.ohm ??= 1000; if (i.t === 'cap') n.uf ??= 0.1; if (i.t === 'supply') n.volts ??= 5; if (i.t === 'CLOCK') n.hz ??= 1;
     if (CHIPS[i.t]?.bytes) { n.data = {}; for (const [a, v] of Object.entries(i.data || {})) if (+a >= 0 && +a < CHIPS[i.t].bytes && Number.isInteger(+a) && Number.isInteger(v) && v >= 0 && v < 255) n.data[+a] = v; }
-    if (typeof i.on === 'boolean') n.on = i.on; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
+    if (typeof i.on === 'boolean') n.on = i.on; if (i.t === 'wire' && i.edge === false) n.edge = false; if (typeof i.color === 'string' && /^[a-z]{3,8}$/.test(i.color)) n.color = i.color; if (typeof i.text === 'string') n.text = i.text.slice(0, 200);
     if (i.set && typeof i.set === 'object') { n.set = {}; for (const k of Object.keys(i.set).slice(0, 50)) if (/^[A-Z]{1,3}\d{1,7}$/.test(k)) { const v = {}; values(v, i.set[k], ['turn', 'hz', 'ohm', 'uf']); if (typeof i.set[k]?.on === 'boolean') v.on = i.set[k].on; n.set[k] = v; } }
     out.push(n);
   }

@@ -310,7 +310,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-lens { fill: color-mix(in srgb, var(--c) 38%, #2c2526); stroke: color-mix(in srgb, var(--c) 45%, #000); stroke-width: 0.08; }
 .b-on { pointer-events: none; } .b-bright { fill: color-mix(in srgb, var(--c) 78%, #fff); stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-width: 0.06; } .b-rays { fill: none; stroke: var(--c); stroke-width: 0.13; stroke-linecap: round; }
 .b-wire { fill: none; stroke: var(--w); stroke-width: 0.34; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0.06px 0.06px light-dark(rgb(0 0 0 / 0.5), rgb(255 255 255 / 0.75))); }
-.b-wireedge { fill: none; stroke: #1d2930; stroke-width: 0.56; stroke-linecap: round; stroke-linejoin: round; } .b-item.sel .b-wireedge { stroke-width: 0.72; }
+.b-wireedge { fill: none; stroke: #1d2930; stroke-width: 0.56; stroke-linecap: round; stroke-linejoin: round; } .b-wireedge.light { stroke: #f3f1ea; } .b-item.sel .b-wireedge { stroke-width: 0.72; }
 .b-wirehit { fill: none; stroke: transparent; stroke-width: 0.9; stroke-linecap: round; }
 .b-wire.lv-high { stroke-width: 0.5; stroke: color-mix(in srgb, var(--w) 40%, #ff2a1a); } .b-wire.lv-low { stroke-width: 0.18; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); } .b-wire.lv-between { stroke: color-mix(in srgb, var(--w) 40%, #e3b50c); } .b-wire.lv-open { stroke-width: 0.24; stroke: color-mix(in srgb, var(--w) 40%, #7d8a92); stroke-dasharray: 0.35 0.65; }
 .b-wire.ghost { opacity: 0.6; stroke-dasharray: 0.6 0.3; }
@@ -326,6 +326,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .b-knob { fill: #444; stroke: #222; stroke-width: 0.06; } .b-knobline { stroke: #fff; stroke-width: 0.12; stroke-linecap: round; }
 .b-screen { font-family: var(--mono) !important; font-weight: 700; font-size: 1.3px; fill: #ff5a3c; text-anchor: middle; }
 .k-supply .b-case { fill: #3a4045; } .k-supply .b-postname { fill: #ddd; }
+.b-dip { fill: #1f5c99; } .b-dipslot { fill: #12304d; } .b-dipkey { fill: transparent; cursor: pointer; } .b-dipnum { font-size: 0.48px; fill: #fff; text-anchor: middle; } .b-dipon { font-size: 0.4px; text-anchor: start; }
 .b-switch { fill: #2f3437; } .b-slider { fill: #e7e2d4; } .k-switch, .k-button .b-cap-key { cursor: pointer; } .b-cap-key { fill: #222; stroke: #6a6f73; stroke-width: 0.1; } .b-cap-key.down { fill: #555; stroke: #aaa; r: 0.84px; }
 .b-paper { fill: #fffdf3; stroke: #d5ccb0; stroke-width: 0.06; } .b-label { font-size: 0.9px; fill: #222; }
 .b-item.sel > :first-child { filter: drop-shadow(0 0 0.25px var(--blue)) drop-shadow(0 0 0.25px var(--blue)); }
